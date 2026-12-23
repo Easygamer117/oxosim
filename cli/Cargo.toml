@@ -1,0 +1,24 @@
+[package]
+name = "oxosim-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+oxosim-check.workspace = true
+oxosim-core.workspace = true
+oxosim-project.workspace = true
+oxosim-runtime.workspace = true
+anstream.workspace = true
+anstyle.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+ratatui.workspace = true
+tempfile.workspace = true
+
+[[bin]]
+name = "oxosim"
+path = "src/main.rs"

@@ -1,0 +1,112 @@
+name: CD
+
+on:
+  push:
+    tags:
+      - v[0-9]*
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  branch-check:
+    timeout-minutes: 2
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checking out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "Checking tag is on main"
+        run: git merge-base --is-ancestor HEAD origin/main
+
+  ci:
+    needs: branch-check
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    timeout-minutes: 45
+    needs: ci
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Older than ubuntu-latest, so that the binaries run on more systems
+          - runner: "ubuntu-24.04"
+            os: "linux"
+            arch: "x64"
+          - runner: "ubuntu-24.04-arm"
+            os: "linux"
+            arch: "arm64"
+          - runner: "macos-15-intel"
+            os: "macos"
+            arch: "x64"
+          - runner: "macos-latest"
+            os: "macos"
+            arch: "arm64"
+          - runner: "windows-latest"
+            os: "windows"
+            arch: "x64"
+          - runner: "windows-11-arm"
+            os: "windows"
+            arch: "arm64"
+
+    runs-on: ${{ matrix.runner }}
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checking out
+        uses: actions/checkout@v7
+
+      - name: Building rust
+        run: cargo build --release --locked
+
+      - name: Compressing archive
+        run: |
+          name="${{ github.event.repository.name }}-${GITHUB_REF_NAME#v}-${{ matrix.os }}-${{ matrix.arch }}"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            archive="$name.zip"
+            python -m zipfile -c "$archive" target/release/oxosim.exe
+          else
+            archive="$name.tar.gz"
+            tar -czf "$archive" -C target/release oxosim
+          fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Uploading archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}-${{ matrix.arch }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+
+  release:
+    timeout-minutes: 10
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Downloading archives
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Releasing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/* --verify-tag --generate-notes

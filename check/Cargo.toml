@@ -1,0 +1,23 @@
+[package]
+name = "oxosim-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ruff_db.workspace = true
+ruff_python_ast.workspace = true
+salsa.workspace = true
+ty_module_resolver.workspace = true
+ty_python_core.workspace = true
+ty_python_semantic.workspace = true
+ty_site_packages.workspace = true
+ty_vendored.workspace = true
+
+[dev-dependencies]
+oxosim-runtime.workspace = true
+tempfile.workspace = true

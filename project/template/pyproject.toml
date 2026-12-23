@@ -1,0 +1,13 @@
+[project]
+name = "{name}"
+version = "0.1.0"
+
+[tool.oxosim]
+board = "oxocard"
+
+# Lets editors find the Oxocard modules.
+[tool.ty.environment]
+extra-paths = [".oxosim/lib"]
+
+[tool.pyright]
+extraPaths = [".oxosim/lib"]
