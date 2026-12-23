@@ -15,7 +15,7 @@ pub struct Program {
 }
 
 /// Receives everything the program prints.
-pub type Output = Box<dyn Fn(&[u8]) + Send>;
+pub type Output = Box<dyn FnMut(&[u8]) + Send>;
 
 /// A program connected to a simulated device. Dropping it stops the program.
 #[derive(Debug)]
@@ -52,7 +52,7 @@ pub fn run_headless(program: &Program) -> Result<i32> {
     Ok(exit_code(status))
 }
 
-pub fn start(program: &Program, device: Arc<Device>, output: Output) -> Result<RunningProgram> {
+pub fn start(program: &Program, device: Arc<Device>, mut output: Output) -> Result<RunningProgram> {
     let mut process = program.spawn(
         program
             .command("display")
@@ -78,7 +78,7 @@ pub fn start(program: &Program, device: Arc<Device>, output: Output) -> Result<R
                 receive(&line, &device);
             }
         }),
-        thread::spawn(move || forward(stderr, &output)),
+        thread::spawn(move || forward(stderr, &mut output)),
     ];
     Ok(RunningProgram { process, readers })
 }
@@ -145,7 +145,7 @@ fn parse_frame(hex: &str) -> Option<Frame> {
     Frame::from_bytes(&bytes?)
 }
 
-fn forward(mut from: impl Read, output: &Output) {
+fn forward(mut from: impl Read, output: &mut Output) {
     let mut buffer = [0; 4096];
     while let Ok(length @ 1..) = from.read(&mut buffer) {
         output(&buffer[..length]);

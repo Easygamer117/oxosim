@@ -1,39 +1,54 @@
+//! Shows the device below the output of the program, without taking over the
+//! whole terminal.
+
 mod controls;
-mod log;
+mod output;
 mod view;
 
 use std::io::{self, stdout};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use oxosim_core::Device;
 use oxosim_runtime::{Program, RunningProgram};
-use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
     self, Event, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
     PushKeyboardEnhancementFlags,
 };
-use ratatui::crossterm::{execute, terminal::supports_keyboard_enhancement};
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{
+    BeginSynchronizedUpdate, EndSynchronizedUpdate, disable_raw_mode, supports_keyboard_enhancement,
+};
+use ratatui::text::Line;
+use ratatui::widgets::Widget;
+use ratatui::{DefaultTerminal, TerminalOptions, Viewport};
 
 use controls::{Controls, Reaction};
-use log::Log;
-use view::{Status, View};
+use output::{LineSender, wrap};
+use view::View;
 
 const FRAME_TIME: Duration = Duration::from_millis(16);
 
+/// The program has to wait if it prints more than this between two frames.
+const MAX_LINES: usize = 500;
+
 /// Returns the exit code, which is 0 if the user quits a running program.
-pub fn run(program: &Program, name: &str) -> Result<i32> {
+pub fn run(program: &Program) -> Result<i32> {
     let device = Arc::new(Device::new());
-    let log = Arc::new(Log::default());
-    let output = Arc::clone(&log);
+    let (sender, lines) = sync_channel(MAX_LINES);
+    let mut output = LineSender::new(sender);
     let program = oxosim_runtime::start(
         program,
         Arc::clone(&device),
         Box::new(move |text| output.write(text)),
     )?;
 
-    let mut terminal = ratatui::init();
+    let mut terminal = ratatui::try_init_with_options(TerminalOptions {
+        viewport: Viewport::Inline(View::HEIGHT),
+    })
+    .inspect_err(|_| ratatui::restore())?;
     // Only some terminals can report when a key is released.
     let reports_release = supports_keyboard_enhancement().unwrap_or(false);
     if reports_release {
@@ -42,19 +57,13 @@ pub fn run(program: &Program, name: &str) -> Result<i32> {
         let _ = execute!(stdout(), PushKeyboardEnhancementFlags(flags));
     }
     let controls = Controls::new(Arc::clone(&device), reports_release);
-    let result = event_loop(&mut terminal, program, controls, &device, &log, name);
+    let result = event_loop(&mut terminal, program, controls, &device, &lines);
     if reports_release {
         let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
     }
-    ratatui::restore();
-    let code = result?;
-    if code != 0 {
-        // The interface is gone, and with it the reason for the failure.
-        for line in log.lines() {
-            anstream::eprintln!("{line}");
-        }
-    }
-    Ok(code)
+    let _ = terminal.show_cursor();
+    let _ = disable_raw_mode();
+    Ok(result?)
 }
 
 fn event_loop(
@@ -62,35 +71,72 @@ fn event_loop(
     mut program: RunningProgram,
     mut controls: Controls,
     device: &Device,
-    log: &Log,
-    name: &str,
+    lines: &Receiver<String>,
 ) -> io::Result<i32> {
-    let mut exit_code = None;
     loop {
-        if exit_code.is_none() {
-            exit_code = program.try_wait()?;
+        // Ask first, so that nothing printed before the end gets lost.
+        let exit_code = program.try_wait()?;
+        // Printing redraws everything, which would flicker otherwise.
+        execute!(stdout(), BeginSynchronizedUpdate)?;
+        print(terminal, lines.try_iter().take(MAX_LINES))?;
+        draw(terminal, device, true)?;
+        execute!(stdout(), EndSynchronizedUpdate)?;
+        if let Some(code) = exit_code {
+            print(terminal, lines.try_iter())?;
+            finish(terminal, device, code == 0)?;
+            return Ok(code);
         }
-        let view = View {
-            name,
-            status: match exit_code {
-                None => Status::Running,
-                Some(0) => Status::Finished,
-                Some(_) => Status::Failed,
-            },
-            device: device.snapshot(),
-            log: log.lines(),
-        };
-        terminal.draw(|frame| frame.render_widget(&view, frame.area()))?;
 
         let mut timeout = FRAME_TIME;
         while event::poll(timeout)? {
             if let Event::Key(key) = event::read()?
                 && controls.handle(key, Instant::now()) == Reaction::Quit
             {
-                return Ok(exit_code.unwrap_or(0));
+                finish(terminal, device, false)?;
+                return Ok(0);
             }
             timeout = Duration::ZERO;
         }
         controls.update(Instant::now());
     }
+}
+
+fn draw(terminal: &mut DefaultTerminal, device: &Device, show_keys: bool) -> io::Result<()> {
+    let view = View {
+        device: device.snapshot(),
+        show_keys,
+    };
+    terminal.draw(|frame| frame.render_widget(&view, frame.area()))?;
+    Ok(())
+}
+
+/// Adds lines above the device, where they stay like any other output.
+fn print(terminal: &mut DefaultTerminal, lines: impl Iterator<Item = String>) -> io::Result<()> {
+    let lines: Vec<_> = lines.collect();
+    let width = terminal.get_frame().area().width;
+    let rows: Vec<_> = lines
+        .iter()
+        .flat_map(|line| wrap(line, width.into()))
+        .collect();
+    for rows in rows.chunks(MAX_LINES) {
+        terminal.insert_before(rows.len() as u16, |buf| {
+            for (row, area) in rows.iter().zip(buf.area.rows()) {
+                Line::from(*row).render(area, buf);
+            }
+        })?;
+    }
+    Ok(())
+}
+
+/// Removes the device, or only its keys, and leaves the cursor below.
+fn finish(terminal: &mut DefaultTerminal, device: &Device, keep_leds: bool) -> io::Result<()> {
+    let area = terminal.get_frame().area();
+    let mut cursor = area.as_position();
+    if keep_leds {
+        draw(terminal, device, false)?;
+        cursor.y += View::LEDS_HEIGHT.min(area.height.saturating_sub(1));
+    } else {
+        terminal.clear()?;
+    }
+    terminal.set_cursor_position(cursor)
 }

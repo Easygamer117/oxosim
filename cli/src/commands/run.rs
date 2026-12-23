@@ -27,7 +27,7 @@ pub fn run(args: &RunArgs) -> Result<ExitCode> {
     let code = if args.headless || !interactive {
         run_headless(&program)?
     } else {
-        tui::run(&program, &target.name)?
+        tui::run(&program)?
     };
     Ok(u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from))
 }

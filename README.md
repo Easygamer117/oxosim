@@ -10,6 +10,7 @@ oxosim new blink
 oxosim run blink
 ```
 
+The terminal shows the LEDs and keys below everything the program prints.
 `oxosim check` only checks the types, `oxosim init` sets up an existing
 directory. See `oxosim help` for more.
 
