@@ -5,7 +5,7 @@ mod controls;
 mod output;
 mod view;
 
-use std::io::{self, stdout};
+use std::io::{self, Write, stdout};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
@@ -83,7 +83,7 @@ fn event_loop(
         execute!(stdout(), EndSynchronizedUpdate)?;
         if let Some(code) = exit_code {
             print(terminal, lines.try_iter())?;
-            finish(terminal, device, code == 0)?;
+            finish(terminal, (code == 0).then_some(device))?;
             return Ok(code);
         }
 
@@ -92,7 +92,7 @@ fn event_loop(
             if let Event::Key(key) = event::read()?
                 && controls.handle(key, Instant::now()) == Reaction::Quit
             {
-                finish(terminal, device, false)?;
+                finish(terminal, None)?;
                 return Ok(0);
             }
             timeout = Duration::ZERO;
@@ -128,15 +128,14 @@ fn print(terminal: &mut DefaultTerminal, lines: impl Iterator<Item = String>) ->
     Ok(())
 }
 
-/// Removes the device, or only its keys, and leaves the cursor below.
-fn finish(terminal: &mut DefaultTerminal, device: &Device, keep_leds: bool) -> io::Result<()> {
+/// Leaves the last picture without the keys, or removes everything.
+fn finish(terminal: &mut DefaultTerminal, picture: Option<&Device>) -> io::Result<()> {
     let area = terminal.get_frame().area();
-    let mut cursor = area.as_position();
-    if keep_leds {
-        draw(terminal, device, false)?;
-        cursor.y += View::LEDS_HEIGHT.min(area.height.saturating_sub(1));
-    } else {
+    let Some(device) = picture else {
         terminal.clear()?;
-    }
-    terminal.set_cursor_position(cursor)
+        return terminal.set_cursor_position(area.as_position());
+    };
+    draw(terminal, device, false)?;
+    terminal.set_cursor_position((0, area.bottom().saturating_sub(1)))?;
+    stdout().write_all(b"\r\n")
 }
