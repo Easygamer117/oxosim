@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "oxosim-check"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "oxosim-project",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "oxosim-cli"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anstream",
  "anstyle",
@@ -896,11 +896,11 @@ dependencies = [
 
 [[package]]
 name = "oxosim-core"
-version = "0.1.0"
+version = "0.0.0"
 
 [[package]]
 name = "oxosim-project"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "oxosim-runtime"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "oxosim-core",

@@ -11,9 +11,15 @@ const STYLES: Styles = Styles::styled()
     .literal(LITERAL)
     .placeholder(PLACEHOLDER);
 
+/// Releases get their version from the Git tag.
+const VERSION: &str = match option_env!("OXOSIM_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
 /// A simulator for the Oxocard with its 8x8 LED matrix
 #[derive(Debug, Parser)]
-#[command(name = "oxosim", version, styles = STYLES)]
+#[command(name = "oxosim", version = VERSION, styles = STYLES)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
