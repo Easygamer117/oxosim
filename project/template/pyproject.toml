@@ -5,7 +5,10 @@ version = "0.1.0"
 [tool.oxosim]
 board = "oxocard"
 
-# Lets editors find the Oxocard modules.
+# Type checkers and editors find the Oxocard modules here.
+[tool.pyrefly]
+search-path = ["src", ".oxosim/lib"]
+
 [tool.ty.environment]
 extra-paths = [".oxosim/lib"]
 

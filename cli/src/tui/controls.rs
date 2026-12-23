@@ -93,7 +93,7 @@ impl Controls {
     }
 
     fn tilt(&self, roll: f64, pitch: f64) {
-        let tilt = self.device.tilt();
+        let tilt = self.device.snapshot().tilt;
         self.device.set_tilt(Tilt {
             roll: (tilt.roll + roll).clamp(-MAX_TILT, MAX_TILT),
             pitch: (tilt.pitch + pitch).clamp(-MAX_TILT, MAX_TILT),
@@ -127,9 +127,9 @@ mod tests {
         let now = Instant::now();
         controls.handle(key(KeyCode::Char('L'), KeyEventKind::Press), now);
         controls.update(now + HOLD_TIME * 10);
-        assert!(device.is_pressed(Button::R2));
+        assert!(device.snapshot().pressed[Button::R2.index()]);
         controls.handle(key(KeyCode::Char('l'), KeyEventKind::Release), now);
-        assert!(!device.is_pressed(Button::R2));
+        assert!(!device.snapshot().pressed[Button::R2.index()]);
     }
 
     #[test]
@@ -140,10 +140,9 @@ mod tests {
         controls.handle(press, start);
         controls.handle(press, start + HOLD_TIME / 2);
         controls.update(start + HOLD_TIME);
-        assert!(device.is_pressed(Button::L1));
+        assert!(device.snapshot().pressed[Button::L1.index()]);
         controls.update(start + HOLD_TIME * 2);
-        assert!(!device.is_pressed(Button::L1));
-        assert_eq!(device.press_count(Button::L1), 1);
+        assert!(!device.snapshot().pressed[Button::L1.index()]);
     }
 
     #[test]
@@ -154,14 +153,14 @@ mod tests {
         }
         controls.handle(key(KeyCode::Down, KeyEventKind::Press), Instant::now());
         assert_eq!(
-            device.tilt(),
+            device.snapshot().tilt,
             Tilt {
                 roll: 90.0,
                 pitch: -10.0
             }
         );
         controls.handle(key(KeyCode::Char('0'), KeyEventKind::Press), Instant::now());
-        assert_eq!(device.tilt(), Tilt::default());
+        assert_eq!(device.snapshot().tilt, Tilt::default());
     }
 
     #[test]

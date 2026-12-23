@@ -1,9 +1,11 @@
 """The canvas and all drawing functions of `oxocard` and `oxocardext`."""
 
+from __future__ import annotations
+
 from collections.abc import Callable, Sequence
 from math import cos, floor, radians, sin
 
-import _oxosim
+from _oxo import device
 from _oxo.color import (
     BLACK,
     CYAN,
@@ -16,7 +18,7 @@ from _oxo.color import (
     rgbToInt,
     to_rgb,
 )
-from _oxo.text import SMALL_HEIGHT, SMALL_WIDTH, small_glyph
+from _oxo.text import SMALL_HEIGHT, SMALL_WIDTH, big_glyph, small_glyph
 
 RED: Color = (250, 0, 0)
 GREEN: Color = (0, 250, 0)
@@ -36,7 +38,7 @@ _DIRECTIONS = ((1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1,
 class _Grid:
     def __init__(self) -> None:
         self.canvas = [[BLACK] * _CANVAS for _ in range(_CANVAS)]
-        self.origin = (_WINDOW, _WINDOW)
+        self.origin: tuple[int, int] = (_WINDOW, _WINDOW)
         self.dim = 1.0
         self.auto_repaint = True
 
@@ -72,7 +74,7 @@ class _Grid:
             for x in range(_WINDOW):
                 color = self.get(x, y)
                 frame.extend(color if self.dim == 1 else reduce(color, self.dim))
-        _oxosim.show(bytes(frame))
+        device.show(bytes(frame))
 
     def changed(self) -> None:
         if self.auto_repaint:
@@ -287,7 +289,7 @@ def _big_columns(text: str) -> list[int]:
     """Returns the columns of a text as bit masks, with the top row in bit 0."""
     columns: list[int] = []
     for char in text:
-        rows = _oxosim.glyph(char)
+        rows = big_glyph(char)
         for x in range(8):
             columns.append(sum((rows[y] >> x & 1) << y for y in range(8)))
     return columns
@@ -353,7 +355,7 @@ def _scroll(columns: list[int], y: int, color: Color, bg: Color, speed: int) -> 
         _clear_text(bg)
         _draw_columns(0, y, padded[start : start + _WINDOW], color)
         _grid.render()
-        _oxosim.sleep(0.3 / speed)
+        device.sleep(0.3 / speed)
 
 
 def bigTextScroll(

@@ -32,10 +32,10 @@ pub enum Command {
         #[arg(default_value = ".")]
         path: PathBuf,
     },
-    /// Check types and report errors, but don't run the program
+    /// Check a program with an installed type checker, but don't run it
     #[command(visible_alias = "c")]
     Check(TargetArgs),
-    /// Check and run a program in the simulator
+    /// Run a program in the simulator
     #[command(visible_alias = "r")]
     Run(RunArgs),
 }
@@ -51,7 +51,7 @@ pub struct RunArgs {
     #[command(flatten)]
     pub target: TargetArgs,
 
-    /// Run the program even if it has type errors
+    /// Skip the type check if the project has turned it on
     #[arg(long)]
     pub no_check: bool,
 

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::manifest::{Board, MANIFEST, Manifest};
+use crate::manifest::{Board, MANIFEST, Manifest, TypeCheck};
 use crate::{Error, PathContext, Result};
 
 const DEFAULT_MAINS: [&str; 2] = ["src/main.py", "main.py"];
@@ -12,6 +12,9 @@ pub struct Project {
     pub board: Board,
     pub root: PathBuf,
     pub main: PathBuf,
+    /// Command or path of the interpreter, if configured.
+    pub python: Option<PathBuf>,
+    pub type_check: TypeCheck,
 }
 
 impl Project {
@@ -47,6 +50,8 @@ impl Project {
             board: settings.board,
             root: root.to_owned(),
             main,
+            python: settings.python,
+            type_check: settings.type_check,
         })
     }
 

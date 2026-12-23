@@ -9,12 +9,12 @@ macro_rules! files {
 
 const FILES: &[(&str, &str)] = files![
     "_oxo/__init__.py",
+    "_oxo/__main__.py",
     "_oxo/color.py",
+    "_oxo/device.py",
     "_oxo/events.py",
     "_oxo/grid.py",
-    "_oxo/startup.py",
     "_oxo/text.py",
-    "_oxosim.pyi",
     "music.py",
     "oxoaccelerometer.py",
     "oxobutton.py",
@@ -23,8 +23,7 @@ const FILES: &[(&str, &str)] = files![
     "oxosnake.py",
 ];
 
-/// Writes real files, so that the interpreter, the type checker and editors all
-/// see the same modules.
+/// Writes real files, so that Python, type checkers and editors all see the same modules.
 pub fn install(dir: &Path) -> io::Result<()> {
     for (name, content) in FILES {
         let path = dir.join(name);

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use oxosim_project::Project;
-use oxosim_runtime::library;
+use oxosim_project::{Project, TypeCheck};
+use oxosim_runtime::{Python, library};
 use tempfile::TempDir;
 
 /// Something to check or run: a project, or a single file without one.
@@ -13,6 +13,8 @@ pub struct Target {
     pub main: PathBuf,
     pub sources: Vec<PathBuf>,
     pub library: PathBuf,
+    pub python: Python,
+    pub type_check: TypeCheck,
     /// Keeps the library of a single file until the end.
     _temporary: Option<TempDir>,
 }
@@ -32,6 +34,7 @@ impl Target {
     }
 
     fn project(project: Project) -> Result<Self> {
+        let python = Python::find(&project.root, project.python.as_deref())?;
         let library = install_library(&project)?;
         let version = project.version.as_ref();
         let version = version.map_or(String::new(), |version| format!("v{version} "));
@@ -39,6 +42,8 @@ impl Target {
             details: format!("{version}({})", project.root.display()),
             sources: project.sources()?,
             library,
+            python,
+            type_check: project.type_check,
             name: project.name,
             root: project.root,
             main: project.main,
@@ -50,6 +55,7 @@ impl Target {
         let library = TempDir::with_prefix("oxosim-").context("failed to create a directory")?;
         library::install(library.path()).context("failed to install the Oxocard modules")?;
         let root = path.parent().unwrap_or(&path).to_owned();
+        let python = Python::find(&root, None)?;
         Ok(Self {
             name: path
                 .file_name()
@@ -61,6 +67,8 @@ impl Target {
             sources: vec![path.clone()],
             main: path,
             library: library.path().to_owned(),
+            python,
+            type_check: TypeCheck::default(),
             _temporary: Some(library),
         })
     }

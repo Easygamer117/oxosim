@@ -8,15 +8,9 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+oxosim-project.workspace = true
 anyhow.workspace = true
-ruff_db.workspace = true
-ruff_python_ast.workspace = true
-salsa.workspace = true
-ty_module_resolver.workspace = true
-ty_python_core.workspace = true
-ty_python_semantic.workspace = true
-ty_site_packages.workspace = true
-ty_vendored.workspace = true
+which.workspace = true
 
 [dev-dependencies]
 oxosim-runtime.workspace = true

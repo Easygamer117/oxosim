@@ -1,140 +1,153 @@
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Result};
-use oxosim_core::{Device, Event};
-use rustpython::InterpreterBuilderExt;
-use rustpython_vm::builtins::PyBaseExceptionRef;
-use rustpython_vm::signal::user_signal_channel;
-use rustpython_vm::{AsObject, InterpreterBuilder, PyResult, Settings, VirtualMachine};
-
-use crate::native::{self, Host};
-
-pub type Output = Arc<dyn Fn(&str) + Send + Sync>;
-
-const STACK_SIZE: usize = 64 * 1024 * 1024;
+use oxosim_core::{Device, Frame, Input};
 
 #[derive(Debug, Clone)]
 pub struct Program {
+    pub python: PathBuf,
+    pub library: PathBuf,
     pub main: PathBuf,
-    /// Directories to import from, the first one takes precedence.
-    pub search_paths: Vec<PathBuf>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
-    Exited(u32),
-    Failed(String),
-}
+/// Receives everything the program prints.
+pub type Output = Box<dyn Fn(&[u8]) + Send>;
 
-/// Python has no way to stop a thread, so the program ends with the process.
+/// A program connected to a simulated device. Dropping it stops the program.
 #[derive(Debug)]
-pub struct RunningProgram(JoinHandle<Outcome>);
+pub struct RunningProgram {
+    process: Child,
+    readers: [JoinHandle<()>; 2],
+}
+
+impl Program {
+    fn command(&self, mode: &str) -> Command {
+        let mut command = Command::new(&self.python);
+        command
+            .arg("-u")
+            .arg(self.library.join("_oxo").join("__main__.py"))
+            .arg(mode)
+            .arg(&self.main)
+            // The program ends when this gets closed, even if the simulator crashes.
+            .stdin(Stdio::piped());
+        command
+    }
+
+    fn spawn(&self, command: &mut Command) -> Result<Child> {
+        command
+            .spawn()
+            .with_context(|| format!("failed to start `{}`", self.python.display()))
+    }
+}
+
+/// Runs a program without a device. It prints directly to the terminal.
+pub fn run_headless(program: &Program) -> Result<i32> {
+    let mut process = program.spawn(&mut program.command("headless"))?;
+    let _connection = process.stdin.take();
+    let status = process.wait().context("failed to wait for the program")?;
+    Ok(exit_code(status))
+}
+
+pub fn start(program: &Program, device: Arc<Device>, output: Output) -> Result<RunningProgram> {
+    let mut process = program.spawn(
+        program
+            .command("display")
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )?;
+    let stdin = process.stdin.take().context("stdin is not connected")?;
+    let stdout = process.stdout.take().context("stdout is not connected")?;
+    let stderr = process.stderr.take().context("stderr is not connected")?;
+
+    // Sending in a thread keeps the interface responsive if the program is stuck.
+    let (sender, inputs) = mpsc::channel();
+    device.set_listener(move |input| {
+        // This fails if the program has already ended.
+        let _ = sender.send(input);
+    });
+    thread::spawn(move || send_inputs(stdin, inputs));
+
+    let readers = [
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(io::Result::ok) {
+                receive(&line, &device);
+            }
+        }),
+        thread::spawn(move || forward(stderr, &output)),
+    ];
+    Ok(RunningProgram { process, readers })
+}
 
 impl RunningProgram {
-    pub fn is_finished(&self) -> bool {
-        self.0.is_finished()
+    /// Returns the exit code once the program has ended and everything it sent
+    /// has arrived.
+    pub fn try_wait(&mut self) -> io::Result<Option<i32>> {
+        if !self.readers.iter().all(JoinHandle::is_finished) {
+            return Ok(None);
+        }
+        Ok(self.process.try_wait()?.map(exit_code))
     }
+}
 
-    pub fn join(self) -> Outcome {
-        self.0
-            .join()
-            .unwrap_or_else(|_| Outcome::Failed("the Python interpreter crashed\n".to_owned()))
+impl Drop for RunningProgram {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
     }
 }
 
-/// There can only be one running program per process.
-pub fn start(program: Program, device: Arc<Device>, output: Output) -> Result<RunningProgram> {
-    let main = into_string(program.main)?;
-    let search_paths = program
-        .search_paths
-        .into_iter()
-        .map(into_string)
-        .collect::<Result<_>>()?;
-
-    native::connect(Host {
-        device: Arc::clone(&device),
-        output,
-    });
-    thread::Builder::new()
-        .name("python".to_owned())
-        .stack_size(STACK_SIZE)
-        .spawn(move || run(main, search_paths, &device))
-        .map(RunningProgram)
-        .context("failed to start the Python thread")
+fn exit_code(status: ExitStatus) -> i32 {
+    // There is no code if a signal ended the program.
+    status.code().unwrap_or(1)
 }
 
-fn into_string(path: PathBuf) -> Result<String> {
-    path.into_os_string()
-        .into_string()
-        .map_err(|path| anyhow::anyhow!("`{}` is not valid UTF-8", path.display()))
-}
-
-fn run(main: String, search_paths: Vec<String>, device: &Arc<Device>) -> Outcome {
-    let mut settings = Settings::default();
-    settings.argv = vec![main.clone()];
-    settings.path_list = search_paths;
-    settings.import_site = false;
-    settings.install_signal_handlers = false;
-    settings.write_bytecode = false;
-
-    // Events interrupt the program between two instructions, as on the board.
-    let (interrupt, interrupts) = user_signal_channel();
-    let builder = InterpreterBuilder::new().settings(settings).init_stdlib();
-    let module = native::module_def(&builder.ctx);
-    let interpreter = builder
-        .add_native_module(module)
-        .init_hook(move |vm| vm.set_user_signal_channel(interrupts))
-        .build();
-
-    let source = Arc::clone(device);
-    device.set_waker(move || {
-        let device = Arc::clone(&source);
-        let _ = interrupt.send(Box::new(move |vm| dispatch(&device, vm)));
-    });
-
-    interpreter.enter(|vm| match run_main(&main, vm) {
-        Ok(()) => Outcome::Exited(0),
-        Err(exception) => outcome(exception, vm),
-    })
-}
-
-fn run_main(main: &str, vm: &VirtualMachine) -> PyResult<()> {
-    vm.import("_oxo.startup", 0)?;
-    let startup = vm
-        .sys_module
-        .get_attr("modules", vm)?
-        .get_item("_oxo.startup", vm)?;
-    vm.call_method(&startup, "prepare", ())?;
-    let scope = vm.new_scope_with_main()?;
-    vm.run_script(scope, main)
-}
-
-fn dispatch(device: &Device, vm: &VirtualMachine) -> PyResult<()> {
-    const TAP: i64 = -1;
-
-    let Some(event) = device.next_event() else {
-        return Ok(());
-    };
-    let id = match event {
-        Event::Pressed(button) => button.index() as i64,
-        Event::Tapped => TAP,
-    };
-    let modules = vm.sys_module.get_attr("modules", vm)?;
-    if let Ok(events) = modules.get_item("_oxo.events", vm) {
-        vm.call_method(&events, "dispatch", (id,))?;
+fn send_inputs(mut stdin: ChildStdin, inputs: mpsc::Receiver<Input>) {
+    for input in inputs {
+        let message = match input {
+            Input::Pressed(button) => format!("press {}\n", button.index()),
+            Input::Released(button) => format!("release {}\n", button.index()),
+            Input::Tapped => "tap\n".to_owned(),
+            Input::Tilted(tilt) => format!("tilt {} {}\n", tilt.roll, tilt.pitch),
+        };
+        if stdin.write_all(message.as_bytes()).is_err() {
+            return;
+        }
     }
-    Ok(())
 }
 
-fn outcome(exception: PyBaseExceptionRef, vm: &VirtualMachine) -> Outcome {
-    if exception.fast_isinstance(vm.ctx.exceptions.system_exit) {
-        return Outcome::Exited(vm.handle_exit_exception(exception));
+/// Messages come from the modules in `lib`, so invalid ones are just ignored.
+fn receive(message: &str, device: &Device) {
+    match message.split_once(' ') {
+        Some(("frame", pixels)) => {
+            if let Some(frame) = parse_frame(pixels) {
+                device.show(frame);
+            }
+        }
+        Some(("tone", frequency)) => {
+            let frequency = frequency.parse().ok();
+            device.set_tone(frequency.filter(|&frequency: &f64| frequency > 0.0));
+        }
+        _ => {}
     }
-    let mut traceback = String::new();
-    match vm.write_exception(&mut traceback, &exception) {
-        Ok(()) => Outcome::Failed(traceback),
-        Err(_) => Outcome::Failed("the program failed with an unprintable exception\n".to_owned()),
+}
+
+fn parse_frame(hex: &str) -> Option<Frame> {
+    let digits = hex.as_bytes().as_chunks::<2>().0;
+    let bytes: Option<Vec<u8>> = digits
+        .iter()
+        .map(|digits| u8::from_str_radix(str::from_utf8(digits).ok()?, 16).ok())
+        .collect();
+    Frame::from_bytes(&bytes?)
+}
+
+fn forward(mut from: impl Read, output: &Output) {
+    let mut buffer = [0; 4096];
+    while let Ok(length @ 1..) = from.read(&mut buffer) {
+        output(&buffer[..length]);
     }
 }

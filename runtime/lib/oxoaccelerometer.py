@@ -1,9 +1,10 @@
+from __future__ import annotations
+
 from collections.abc import Callable
 from math import cos, radians, sin
 from time import monotonic
 
-import _oxosim
-from _oxo import events
+from _oxo import device, events
 
 __all__ = ["Accel", "Accelerometer"]
 
@@ -24,7 +25,7 @@ class Accelerometer:
         self._callback = callback
         self._rearm_time = rearm_time
         self._armed_at = 0.0
-        self._seen = _oxosim.tap_count()
+        self._seen = device.tap_count()
         if callback is not None:
             events.register(events.TAP, self._on_tap)
 
@@ -50,7 +51,7 @@ class Accelerometer:
 
     def get(self) -> tuple[float, float, float]:
         """Returns the acceleration in x, y and z direction in m/s^2."""
-        roll, pitch = (radians(angle) for angle in _oxosim.tilt())
+        roll, pitch = (radians(angle) for angle in device.tilt())
         return (
             _GRAVITY * sin(roll) * cos(pitch),
             _GRAVITY * sin(pitch),
@@ -74,15 +75,15 @@ class Accelerometer:
 
     def getRoll(self) -> float:
         """Returns the sideways tilt in degrees, positive to the right."""
-        return _oxosim.tilt()[0]
+        return device.tilt()[0]
 
     def getPitch(self) -> float:
         """Returns the forward tilt in degrees, positive away from the user."""
-        return _oxosim.tilt()[1]
+        return device.tilt()[1]
 
     def wasClicked(self) -> bool:
         """Returns whether the board was tapped since the last call."""
-        count = _oxosim.tap_count()
+        count = device.tap_count()
         clicked = count != self._seen
         self._seen = count
         return clicked

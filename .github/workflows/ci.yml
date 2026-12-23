@@ -29,7 +29,7 @@ jobs:
         run: cargo fmt --all --check
 
   check:
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     strategy:
       fail-fast: false
@@ -45,6 +45,14 @@ jobs:
       - name: Checking out
         uses: actions/checkout@v7
 
+      - name: Setting up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Installing type checkers
+        run: pip install pyrefly ty pyright mypy
+
       - name: Caching rust
         uses: Swatinem/rust-cache@v2
         with:
@@ -54,4 +62,4 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Testing rust
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked -- --include-ignored

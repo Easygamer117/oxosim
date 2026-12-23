@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use oxosim_core::Device;
-use oxosim_runtime::{Outcome, Program, RunningProgram};
+use oxosim_runtime::{Program, RunningProgram};
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
     self, Event, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
@@ -22,15 +22,15 @@ use view::{Status, View};
 
 const FRAME_TIME: Duration = Duration::from_millis(16);
 
-/// Returns `None` if the user quits while the program is still running.
-pub fn run(program: Program, name: &str) -> Result<Option<Outcome>> {
+/// Returns the exit code, which is 0 if the user quits a running program.
+pub fn run(program: &Program, name: &str) -> Result<i32> {
     let device = Arc::new(Device::new());
     let log = Arc::new(Log::default());
     let output = Arc::clone(&log);
     let program = oxosim_runtime::start(
         program,
         Arc::clone(&device),
-        Arc::new(move |text: &str| output.write(text)),
+        Box::new(move |text| output.write(text)),
     )?;
 
     let mut terminal = ratatui::init();
@@ -47,33 +47,35 @@ pub fn run(program: Program, name: &str) -> Result<Option<Outcome>> {
         let _ = execute!(stdout(), PopKeyboardEnhancementFlags);
     }
     ratatui::restore();
-    Ok(result?)
+    let code = result?;
+    if code != 0 {
+        // The interface is gone, and with it the reason for the failure.
+        for line in log.lines() {
+            anstream::eprintln!("{line}");
+        }
+    }
+    Ok(code)
 }
 
 fn event_loop(
     terminal: &mut DefaultTerminal,
-    program: RunningProgram,
+    mut program: RunningProgram,
     mut controls: Controls,
     device: &Device,
     log: &Log,
     name: &str,
-) -> io::Result<Option<Outcome>> {
-    let mut running = Some(program);
-    let mut outcome = None;
+) -> io::Result<i32> {
+    let mut exit_code = None;
     loop {
-        if let Some(program) = running.take_if(|program| program.is_finished()) {
-            let result = program.join();
-            if let Outcome::Failed(traceback) = &result {
-                log.write(traceback);
-            }
-            outcome = Some(result);
+        if exit_code.is_none() {
+            exit_code = program.try_wait()?;
         }
         let view = View {
             name,
-            status: match &outcome {
+            status: match exit_code {
                 None => Status::Running,
-                Some(Outcome::Exited(_)) => Status::Finished,
-                Some(Outcome::Failed(_)) => Status::Failed,
+                Some(0) => Status::Finished,
+                Some(_) => Status::Failed,
             },
             device: device.snapshot(),
             log: log.lines(),
@@ -85,7 +87,7 @@ fn event_loop(
             if let Event::Key(key) = event::read()?
                 && controls.handle(key, Instant::now()) == Reaction::Quit
             {
-                return Ok(outcome);
+                return Ok(exit_code.unwrap_or(0));
             }
             timeout = Duration::ZERO;
         }

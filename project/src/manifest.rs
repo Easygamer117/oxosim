@@ -27,11 +27,12 @@ pub(crate) struct ToolTable {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case", default)]
 pub(crate) struct Settings {
     pub main: Option<PathBuf>,
-    #[serde(default)]
     pub board: Board,
+    pub python: Option<PathBuf>,
+    pub type_check: TypeCheck,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -40,6 +41,20 @@ pub enum Board {
     /// The original Oxocard with an 8x8 LED matrix, programmed in Python.
     #[default]
     Oxocard,
+}
+
+/// Which type checker has to accept a program before it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TypeCheck {
+    #[default]
+    Off,
+    /// The first one that is installed.
+    Auto,
+    Pyrefly,
+    Ty,
+    Pyright,
+    Mypy,
 }
 
 impl Manifest {

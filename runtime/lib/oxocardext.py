@@ -1,6 +1,5 @@
 """Everything in `oxocard`, plus shapes, frames and transformations."""
 
-from _oxosim import sleep
 from _oxo.color import (
     BLACK,
     CYAN,
@@ -13,6 +12,7 @@ from _oxo.color import (
     reduce,
     rgbToInt,
 )
+from _oxo.device import sleep
 from _oxo.grid import (
     BASE_COLORS,
     BLUE,

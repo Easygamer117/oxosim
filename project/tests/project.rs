@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use oxosim_project::{Error, Project, create, initialize};
+use oxosim_project::{Error, Project, TypeCheck, create, initialize};
 
 fn write(root: &Path, path: &str, content: &str) {
     let path = root.join(path);
@@ -29,6 +29,24 @@ fn plain_python_project_needs_no_configuration() {
     let project = Project::discover(dir.path()).unwrap();
     assert_eq!(project.main, dir.path().join("main.py"));
     assert_eq!(project.version, None);
+    assert_eq!(project.type_check, TypeCheck::Off);
+}
+
+#[test]
+fn python_and_type_checker_are_configurable() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "main.py", "");
+    let manifest = "[project]\nname = 'x'\n[tool.oxosim]\npython = 'python3.13'\ntype-check = ";
+    for (value, expected) in [("auto", TypeCheck::Auto), ("pyrefly", TypeCheck::Pyrefly)] {
+        write(
+            dir.path(),
+            "pyproject.toml",
+            &format!("{manifest}'{value}'\n"),
+        );
+        let project = Project::discover(dir.path()).unwrap();
+        assert_eq!(project.type_check, expected);
+        assert_eq!(project.python.as_deref(), Some(Path::new("python3.13")));
+    }
 }
 
 #[test]

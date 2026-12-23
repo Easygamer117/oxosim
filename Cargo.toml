@@ -23,35 +23,18 @@ anstream = "1.0.1"
 anstyle = "1.0.14"
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
-font8x8 = "0.3.1"
 ratatui = "0.30.2"
-rustpython = { version = "0.6.0", default-features = false, features = ["freeze-stdlib", "stdlib", "threading", "host_env", "stdio"] }
-rustpython-vm = { version = "0.6.0", default-features = false, features = ["compiler", "gc", "host_env", "stdio", "threading"] }
 serde = { version = "1.0.230", features = ["derive"] }
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 toml = "1.2.3"
-
-# Internals of `ty` without stability guarantee, only bump them together.
-ruff_db = { version = "=0.0.25", features = ["os"] }
-ruff_python_ast = "=0.0.25"
-salsa = "0.29.0"
-ty_module_resolver = "=0.0.25"
-ty_python_core = "=0.0.25"
-ty_python_semantic = "=0.0.25"
-ty_site_packages = "=0.0.25"
-ty_vendored = "=0.0.25"
+which = "8.0.7"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-
-# RustPython and ty are unusably slow without optimization.
-[profile.dev.package."*"]
-opt-level = 1
-debug = false
 
 [profile.release]
 lto = "thin"

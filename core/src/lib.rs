@@ -2,9 +2,8 @@
 
 mod button;
 mod device;
-pub mod font;
 mod frame;
 
 pub use button::Button;
-pub use device::{Device, Event, Snapshot, Tilt};
+pub use device::{Device, Input, Snapshot, Tilt};
 pub use frame::{Frame, Rgb};

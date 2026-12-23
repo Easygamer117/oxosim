@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from random import shuffle
 
 Color = tuple[int, int, int]

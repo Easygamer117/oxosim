@@ -1,9 +1,11 @@
 """Moves snakes over the 8x8 LED matrix, similar to turtle graphics."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from typing import overload
 
-import _oxosim
+from _oxo import device
 from _oxo.color import (
     BLACK,
     CYAN,
@@ -18,7 +20,7 @@ from _oxo.color import (
     rgbToInt,
     to_rgb,
 )
-from _oxosim import sleep
+from _oxo.device import sleep
 
 __all__ = [
     "BASE_COLORS",
@@ -110,7 +112,7 @@ class _Playground:
             for x in range(_SIZE):
                 color = pixels.get((x, y), self.background)
                 frame.extend(color if self.dim == 1 else reduce(color, self.dim))
-        _oxosim.show(bytes(frame))
+        device.show(bytes(frame))
 
     def changed(self) -> None:
         if self.auto_repaint:
@@ -190,7 +192,7 @@ class Snake:
 
     def _pause(self) -> None:
         # A speed of 50 is about 3 steps per second, 100 is about 20.
-        _oxosim.sleep(max(0, 110 - self._speed) * 0.005)
+        device.sleep(max(0, 110 - self._speed) * 0.005)
 
     def left(self, angle: float) -> None:
         """Turns counterclockwise, in steps of 45 degrees."""

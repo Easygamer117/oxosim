@@ -1,7 +1,8 @@
+from __future__ import annotations
+
 from collections.abc import Callable
 
-import _oxosim
-from _oxo import events
+from _oxo import device, events
 
 __all__ = [
     "BUTTON_L1",
@@ -28,17 +29,17 @@ class Button:
         callback: Callable[[int], object] | None = None,
     ) -> None:
         self._id = buttonID
-        self._seen = _oxosim.press_count(buttonID)
+        self._seen = device.press_count(buttonID)
         if callback is not None:
             handler = callback
             events.register(buttonID, lambda: handler(buttonID))
 
     def isPressed(self) -> bool:
-        return _oxosim.is_pressed(self._id)
+        return device.is_pressed(self._id)
 
     def wasPressed(self) -> bool:
         """Returns whether the button was pressed since the last call."""
-        count = _oxosim.press_count(self._id)
+        count = device.press_count(self._id)
         pressed = count != self._seen
         self._seen = count
         return pressed

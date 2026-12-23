@@ -10,8 +10,7 @@ workspace = true
 [dependencies]
 oxosim-core.workspace = true
 anyhow.workspace = true
-rustpython.workspace = true
-rustpython-vm.workspace = true
+which.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

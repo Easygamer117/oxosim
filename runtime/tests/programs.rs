@@ -1,24 +1,21 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
 use oxosim_core::{Button, Device, Frame, Rgb, Tilt};
-use oxosim_runtime::{Outcome, Program, RunningProgram, library, start};
+use oxosim_runtime::{Program, Python, RunningProgram, library, start};
 use tempfile::TempDir;
-
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 struct Run {
     device: Arc<Device>,
-    printed: Arc<Mutex<String>>,
+    printed: Arc<Mutex<Vec<u8>>>,
     program: RunningProgram,
     _dir: TempDir,
-    _lock: MutexGuard<'static, ()>,
 }
 
 impl Run {
     fn start(source: &str) -> Self {
-        let lock = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path().join("lib");
         library::install(&library).unwrap();
@@ -26,40 +23,61 @@ impl Run {
         fs::write(&main, source).unwrap();
 
         let device = Arc::new(Device::new());
-        let printed = Arc::new(Mutex::new(String::new()));
+        let printed = Arc::new(Mutex::new(Vec::new()));
         let output = Arc::clone(&printed);
         let program = Program {
+            python: Python::find(Path::new("."), None).unwrap().executable,
+            library,
             main,
-            search_paths: vec![library, dir.path().to_owned()],
         };
-        let write = move |text: &str| output.lock().unwrap().push_str(text);
-        let program = start(program, Arc::clone(&device), Arc::new(write)).unwrap();
+        let write = move |text: &[u8]| output.lock().unwrap().extend(text);
+        let program = start(&program, Arc::clone(&device), Box::new(write)).unwrap();
         Self {
             device,
             printed,
             program,
             _dir: dir,
-            _lock: lock,
         }
+    }
+
+    fn printed(&self) -> String {
+        let printed = String::from_utf8(self.printed.lock().unwrap().clone()).unwrap();
+        printed.replace("\r\n", "\n")
     }
 
     #[track_caller]
     fn wait_for(&self, text: &str) {
         let start = Instant::now();
-        while !self.printed.lock().unwrap().contains(text) {
+        while !self.printed().contains(text) {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
-                "never printed {text:?}"
+                "never printed {text:?}, only {:?}",
+                self.printed()
             );
             thread::sleep(Duration::from_millis(1));
         }
     }
 
     #[track_caller]
-    fn finish(self) -> (String, Frame) {
-        assert_eq!(self.program.join(), Outcome::Exited(0));
-        let printed = self.printed.lock().unwrap().clone();
-        (printed, self.device.snapshot().frame)
+    fn exit_code(&mut self) -> i32 {
+        let start = Instant::now();
+        loop {
+            if let Some(code) = self.program.try_wait().unwrap() {
+                return code;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "never ended, printed {:?}",
+                self.printed()
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[track_caller]
+    fn finish(mut self) -> (String, Frame) {
+        assert_eq!(self.exit_code(), 0, "{}", self.printed());
+        (self.printed(), self.device.snapshot().frame)
     }
 }
 
@@ -430,16 +448,14 @@ for song in (BIRTHDAY, BOOGYWOODY, DADADADUM, ENTERTAINER, JUMP_DOWN, JUMP_UP, P
 
 #[test]
 fn reports_exceptions_and_exit_codes() {
-    let run = Run::start("def f() -> None:\n    1 / 0\n\n\nf()\n");
-    let Outcome::Failed(traceback) = run.program.join() else {
-        panic!("the program should fail");
-    };
+    let mut run = Run::start("def f() -> None:\n    1 / 0\n\n\nf()\n");
+    assert_eq!(run.exit_code(), 1);
+    let traceback = run.printed();
     assert!(traceback.contains("main.py\", line 2, in f"), "{traceback}");
     assert!(traceback.contains("ZeroDivisionError"), "{traceback}");
-    drop(run._lock);
+    assert!(!traceback.contains("_oxo"), "{traceback}");
 
-    let run = Run::start("import sys\nsys.exit(3)\n");
-    assert_eq!(run.program.join(), Outcome::Exited(3));
+    assert_eq!(Run::start("import sys\nsys.exit(3)\n").exit_code(), 3);
 }
 
 #[test]
@@ -450,10 +466,42 @@ fn rejects_invalid_arguments() {
         "line(0, 0, 8, 1, RED)",
         "sleep(-1)",
     ] {
-        let run = Run::start(&format!("from oxocardext import *\n{call}\n"));
-        let Outcome::Failed(traceback) = run.program.join() else {
-            panic!("{call} should fail");
-        };
-        assert!(traceback.contains("ValueError"), "{traceback}");
+        let mut run = Run::start(&format!("from oxocardext import *\n{call}\n"));
+        assert_eq!(run.exit_code(), 1, "{call}");
+        assert!(run.printed().contains("ValueError"), "{}", run.printed());
     }
+}
+
+#[test]
+fn behaves_like_a_program_started_by_python() {
+    let source = "import sys
+from pathlib import Path
+
+print(__name__, Path(__file__).name, len(sys.argv), 'ä')
+try:
+    input()
+except EOFError:
+    print('no input')
+";
+    assert_eq!(output_of(source), "__main__ main.py 1 ä\nno input\n");
+}
+
+#[test]
+fn dropping_stops_the_program() {
+    let run = Run::start(
+        "import time
+print('ready')
+while True:
+    open(__file__ + '.alive', 'w').close()
+    time.sleep(0.01)
+",
+    );
+    run.wait_for("ready");
+    let Run { program, _dir, .. } = run;
+    drop(program);
+    thread::sleep(Duration::from_millis(100));
+    let alive = _dir.path().join("main.py.alive");
+    let _ = fs::remove_file(&alive);
+    thread::sleep(Duration::from_millis(300));
+    assert!(!alive.exists());
 }

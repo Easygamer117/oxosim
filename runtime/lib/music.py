@@ -1,8 +1,10 @@
 """Plays tones. The simulator shows them instead of making a sound."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 
-import _oxosim
+from _oxo import device
 
 __all__ = [
     "BIRTHDAY",
@@ -66,11 +68,11 @@ def playTone(frequency: float | str, duration: float) -> None:
         frequency = _frequency(note)
         if factor:
             duration *= int(factor)
-    _oxosim.set_tone(frequency)
+    device.set_tone(frequency)
     try:
-        _oxosim.sleep(duration / 1000)
+        device.sleep(duration / 1000)
     finally:
-        _oxosim.set_tone(0)
+        device.set_tone(0)
 
 
 def playSong(song: Sequence[float | str], duration: float = 150) -> None:
@@ -81,4 +83,4 @@ def playSong(song: Sequence[float | str], duration: float = 150) -> None:
 def beep(n: int, frequency: float = 1000) -> None:
     for _ in range(n):
         playTone(frequency, 100)
-        _oxosim.sleep(0.1)
+        device.sleep(0.1)

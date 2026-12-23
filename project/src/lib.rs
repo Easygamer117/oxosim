@@ -4,7 +4,7 @@ mod manifest;
 mod project;
 mod scaffold;
 
-pub use manifest::{Board, MANIFEST};
+pub use manifest::{Board, MANIFEST, TypeCheck};
 pub use project::Project;
 pub use scaffold::{create, initialize};
 

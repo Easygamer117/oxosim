@@ -1,76 +1,129 @@
-//! Type checks programs with the engine of [ty](https://docs.astral.sh/ty/).
-//!
-//! On top of the rules of ty, every function has to be fully annotated.
+//! Checks programs with an installed type checker, which decides on the rules.
 
-mod annotations;
-mod database;
-
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::{Context, Result};
-use ruff_db::diagnostic::{Diagnostic, DisplayDiagnosticConfig, Severity};
-use ruff_db::files::system_path_to_file;
-use ruff_db::system::SystemPathBuf;
-use ty_python_semantic::Db as _;
+use oxosim_project::TypeCheck;
 
-use database::Database;
+#[derive(Debug, Clone, Copy)]
+enum Tool {
+    Pyrefly,
+    Ty,
+    Pyright,
+    Mypy,
+}
+
+#[derive(Debug, Clone)]
+pub struct Checker {
+    tool: Tool,
+    path: PathBuf,
+    in_environment: bool,
+}
 
 #[derive(Debug, Clone)]
 pub struct Input<'a> {
-    /// File names in messages are relative to this directory.
+    pub python: &'a Path,
+    /// The configuration of the type checker is looked up from here.
     pub root: &'a Path,
     pub sources: &'a [PathBuf],
     /// Directories to import from, the first one takes precedence.
     pub search_paths: &'a [&'a Path],
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Report {
-    pub errors: usize,
-    pub warnings: usize,
-    pub output: String,
-}
+impl Tool {
+    /// In the order in which they are looked for.
+    const ALL: &[Self] = &[Self::Pyrefly, Self::Ty, Self::Pyright, Self::Mypy];
 
-pub fn check(input: &Input, color: bool) -> Result<Report> {
-    let search_paths = input
-        .search_paths
-        .iter()
-        .map(|path| system_path(path))
-        .collect::<Result<_>>()?;
-    let db = Database::new(&system_path(input.root)?, search_paths)?;
-    let config = DisplayDiagnosticConfig::new("oxosim").color(color);
-
-    let mut report = Report::default();
-    for source in input.sources {
-        let path = system_path(source)?;
-        let file = system_path_to_file(&db, &path)
-            .map_err(|error| anyhow::anyhow!("failed to read `{path}`: {error}"))?;
-
-        let mut diagnostics = db.check_file(file);
-        diagnostics.extend(annotations::check(&db, db.program_file(file)));
-        diagnostics.sort_by(|a, b| a.rendering_sort_key(&db).cmp(&b.rendering_sort_key(&db)));
-        for diagnostic in &diagnostics {
-            report.add(diagnostic, &db, &config);
+    fn name(self) -> &'static str {
+        match self {
+            Self::Pyrefly => "pyrefly",
+            Self::Ty => "ty",
+            Self::Pyright => "pyright",
+            Self::Mypy => "mypy",
         }
     }
-    Ok(report)
 }
 
-impl Report {
-    fn add(&mut self, diagnostic: &Diagnostic, db: &Database, config: &DisplayDiagnosticConfig) {
-        match diagnostic.severity() {
-            Severity::Hint | Severity::Info => {}
-            Severity::Warning => self.warnings += 1,
-            Severity::Error | Severity::Fatal => self.errors += 1,
+impl Checker {
+    /// Finds an installed type checker, first in the `scripts` of a virtual
+    /// environment. `TypeCheck::Off` only applies to checks before a run.
+    pub fn find(setting: TypeCheck, scripts: Option<&Path>) -> Option<Self> {
+        let tools = match setting {
+            TypeCheck::Auto | TypeCheck::Off => Tool::ALL,
+            TypeCheck::Pyrefly => &[Tool::Pyrefly],
+            TypeCheck::Ty => &[Tool::Ty],
+            TypeCheck::Pyright => &[Tool::Pyright],
+            TypeCheck::Mypy => &[Tool::Mypy],
+        };
+        tools.iter().find_map(|&tool| {
+            let in_scripts =
+                scripts.and_then(|dir| which::which_in(tool.name(), Some(dir), dir).ok());
+            let path = in_scripts.or_else(|| which::which(tool.name()).ok())?;
+            Some(Self {
+                tool,
+                path,
+                in_environment: scripts.is_some(),
+            })
+        })
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.tool.name()
+    }
+
+    /// Returns whether the program passed. The type checker prints to stderr.
+    pub fn check(&self, input: &Input) -> Result<bool> {
+        let status = self
+            .command(input)?
+            .current_dir(input.root)
+            .stdout(io::stderr())
+            .status()
+            .with_context(|| format!("failed to start `{}`", self.path.display()))?;
+        Ok(status.success())
+    }
+
+    fn command(&self, input: &Input) -> Result<Command> {
+        let mut command = Command::new(&self.path);
+        match self.tool {
+            Tool::Pyrefly => {
+                command.args(["check", "--python-interpreter-path"]);
+                command.arg(input.python);
+                for path in input.search_paths {
+                    command.arg("--search-path").arg(path);
+                }
+            }
+            Tool::Ty => {
+                command.arg("check");
+                // A system-wide Python is not always accepted, but found by default.
+                if self.in_environment {
+                    command.arg("--python").arg(input.python);
+                }
+                for path in input.search_paths {
+                    command.arg("--extra-search-path").arg(path);
+                }
+            }
+            Tool::Pyright => {
+                command.arg("--pythonpath").arg(input.python);
+                command.env("PYTHONPATH", extended("PYTHONPATH", input.search_paths)?);
+            }
+            Tool::Mypy => {
+                command.arg("--python-executable").arg(input.python);
+                command.env("MYPYPATH", extended("MYPYPATH", input.search_paths)?);
+            }
         }
-        self.output += &diagnostic.display(db, config).to_string();
+        command.args(input.sources);
+        Ok(command)
     }
 }
 
-fn system_path(path: &Path) -> Result<SystemPathBuf> {
-    // The engine only accepts absolute paths in UTF-8.
-    let absolute = std::path::absolute(path)
-        .with_context(|| format!("failed to resolve `{}`", path.display()))?;
-    SystemPathBuf::from_path_buf(absolute)
-        .map_err(|path| anyhow::anyhow!("`{}` is not valid UTF-8", path.display()))
+/// Puts `paths` in front of the ones that are already in `variable`.
+fn extended(variable: &str, paths: &[&Path]) -> Result<OsString> {
+    let current = env::var_os(variable).unwrap_or_default();
+    let current = env::split_paths(&current).filter(|path| path.as_os_str() != OsStr::new(""));
+    let paths = paths.iter().map(|path| path.to_path_buf());
+    env::join_paths(paths.chain(current)).context("unsupported character in a path")
 }
