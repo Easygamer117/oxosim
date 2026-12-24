@@ -45,13 +45,14 @@ impl Run {
         printed.replace("\r\n", "\n")
     }
 
+    /// Waits for the end of the line too, because Python prints it separately.
     #[track_caller]
-    fn wait_for(&self, text: &str) {
+    fn wait_for(&self, line: &str) {
         let start = Instant::now();
-        while !self.printed().contains(text) {
+        while !self.printed().contains(&format!("{line}\n")) {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
-                "never printed {text:?}, only {:?}",
+                "never printed {line:?}, only {:?}",
                 self.printed()
             );
             thread::sleep(Duration::from_millis(1));
