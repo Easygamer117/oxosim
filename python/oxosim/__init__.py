@@ -1,1 +1,4 @@
-"""Simulates the Oxocard. Programs only import its modules, for example `oxocard`."""
+"""Simulates the Oxocard modules of TigerJython4Kids in the terminal.
+
+Programs do not import this package, only the modules, for example `oxocard`.
+"""

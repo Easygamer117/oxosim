@@ -1,11 +1,13 @@
 //! The canvas of `oxocard` and `oxocardext`, of which the LEDs show a part.
 
 use crate::device::{Frame, Rgb};
-use crate::font::{self, SMALL_WIDTH};
+use crate::font::SMALL_WIDTH;
 
 const SIZE: usize = 24;
 const WINDOW: usize = Frame::SIZE;
 pub const FRAMES: i32 = 9;
+/// The first row of the small font
+pub const SMALL_TOP: i64 = 1;
 
 /// East, north-east, north, ... as (x, y) steps
 const DIRECTIONS: [(i64, i64); 8] = [
@@ -40,7 +42,7 @@ impl Canvas {
 
     /// What the LEDs show
     pub fn frame(&self) -> Frame {
-        Frame::from_fn(|x, y| self.get(x as i64, y as i64).reduced(self.dim))
+        Frame::from_fn(|x, y| self.get(x as i64, y as i64).on_led(self.dim))
     }
 
     pub fn pixels(&self) -> &[[Rgb; SIZE]; SIZE] {
@@ -107,26 +109,28 @@ impl Canvas {
         }
     }
 
+    /// The tip is two pixels next to the end of the line, for any length.
     pub fn arrow(&mut self, x: i32, y: i32, direction: usize, length: i32, color: Rgb) {
+        if length <= 0 {
+            return;
+        }
         self.line(x, y, direction, length, color);
         let (dx, dy) = DIRECTIONS[direction % 8];
         let to_tip = i64::from(length) - 1;
         let tip = (i64::from(x) + to_tip * dx, i64::from(y) + to_tip * dy);
         for side in [3, 5] {
             let (dx, dy) = DIRECTIONS[(direction + side) % 8];
-            for i in 1..i64::from(length.min(3)) {
-                self.set(tip.0 + i * dx, tip.1 + i * dy, color);
-            }
+            self.set(tip.0 + dx, tip.1 + dy, color);
         }
     }
 
+    /// Without a width or height, the opposite sides are next to each other.
     pub fn rectangle(&mut self, x: i32, y: i32, width: i32, height: i32, color: Rgb) {
         let (left, top) = (i64::from(x), i64::from(y));
-        let (right, bottom) = (left + i64::from(width) - 1, top + i64::from(height) - 1);
+        let (end_x, end_y) = (left + i64::from(width), top + i64::from(height));
         self.fill_where(color, |x, y| {
-            (left..=right).contains(&x)
-                && (top..=bottom).contains(&y)
-                && (x == left || x == right || y == top || y == bottom)
+            (left..end_x).contains(&x) && (y == top || y == end_y - 1)
+                || (top..end_y).contains(&y) && (x == left || x == end_x - 1)
         });
     }
 
@@ -150,27 +154,25 @@ impl Canvas {
         }
     }
 
+    /// Draws all circles up to the radius, which leaves gaps for some of them.
     pub fn fill_circle(&mut self, x: i32, y: i32, radius: i32, color: Rgb) {
-        // How far the circle reaches to both sides, for each distance to the center
-        let mut widths = [-1; 2 * SIZE + WINDOW];
-        let (x, y) = (i64::from(x), i64::from(y));
-        let reachable = |row: i64| usize::try_from(row).ok();
-        for (a, b) in circle_points(radius) {
-            for (width, row) in [(a, b), (b, a)] {
-                if let Some(widest) = reachable(row).and_then(|row| widths.get_mut(row)) {
-                    *widest = width.max(*widest);
-                }
-            }
+        // Only circles that are about as far away as the canvas can be on it.
+        let far = |center: i32, origin: i32| {
+            let center = i64::from(center) + i64::from(origin);
+            let end = SIZE as i64 - 1;
+            let nearest = (-center).max(center - end).max(0);
+            (
+                nearest as f64,
+                center.abs().max((end - center).abs()) as f64,
+            )
+        };
+        let (near_x, far_x) = far(x, self.origin.0);
+        let (near_y, far_y) = far(y, self.origin.1);
+        let first = near_x.hypot(near_y) as i32 - 2;
+        let last = far_x.hypot(far_y) as i32 + 2;
+        for radius in first.max(0)..=radius.min(last) {
+            self.circle(x, y, radius, color);
         }
-        let radius = i64::from(radius);
-        self.fill_where(color, |px, py| {
-            let (dx, dy) = ((px - x).abs(), (py - y).abs());
-            match reachable(dy).and_then(|row| widths.get(row)) {
-                Some(width) => dx <= *width,
-                // Centers that are this far away belong to huge circles.
-                None => dx <= radius && dy <= radius && dx * dx + dy * dy <= radius * radius,
-            }
-        });
     }
 
     pub fn image(&mut self, rows: &[Vec<Rgb>]) {
@@ -193,9 +195,9 @@ impl Canvas {
         self.transform(|x, y| {
             let dx = x as f64 - center_x;
             let dy = y as f64 - center_y;
-            let from_x = center_x + cos * dx + sin * dy + 0.5;
-            let from_y = center_y - sin * dx + cos * dy + 0.5;
-            (from_x.floor() as i64, from_y.floor() as i64)
+            let from_x = (cos * dx + sin * dy).round_ties_even() + center_x;
+            let from_y = (cos * dy - sin * dx).round_ties_even() + center_y;
+            (from_x as i64, from_y as i64)
         });
     }
 
@@ -210,24 +212,18 @@ impl Canvas {
         });
     }
 
-    pub fn big_char(&mut self, char: &str, color: Rgb, background: Rgb) {
-        self.text(&font::big_columns(char), 0, 0, color, background);
-    }
-
-    /// Shows up to two characters, on the right. A minus is below them.
-    pub fn small_text(&mut self, text: &str, negative: bool, color: Rgb, background: Rgb) {
-        let text: String = text.chars().take(2).collect();
-        let columns = font::small_columns(&format!("{text:>2}"));
-        self.text(&columns, 1, 1, color, background);
+    /// Shows the columns of up to two small characters. A minus is below them.
+    pub fn small_text(&mut self, columns: &[u8], negative: bool, color: Rgb, background: Rgb) {
+        self.text(columns, SMALL_TOP, color, background);
         if negative {
-            self.fill_rectangle(1, 7, SMALL_WIDTH as i32, 1, color);
+            self.fill_rectangle(0, 7, SMALL_WIDTH as i32, 1, color);
         }
     }
 
     /// Fills the window with columns of a text on a background.
-    pub fn text(&mut self, columns: &[u8], x: i64, y: i64, color: Rgb, background: Rgb) {
+    pub fn text(&mut self, columns: &[u8], y: i64, color: Rgb, background: Rgb) {
         self.clear_window(background);
-        for (x, column) in (x..).zip(columns) {
+        for (x, column) in (0..).zip(columns).take(WINDOW) {
             for row in 0..8 {
                 if column >> row & 1 == 1 {
                     self.set(x, y + row, color);
@@ -242,11 +238,11 @@ pub fn frame_origin(frame: i32) -> (i32, i32) {
     (frame % 3 * WINDOW as i32, frame / 3 * WINDOW as i32)
 }
 
-/// All parts of a text that are visible one after another while it scrolls.
-pub fn scroll_steps(columns: &[u8]) -> Vec<Vec<u8>> {
-    let empty = [0; WINDOW];
-    let padded = [&empty, columns, &empty].concat();
-    padded.windows(WINDOW).map(<[u8]>::to_vec).collect()
+/// All parts of a text that are visible one after another while it scrolls. It ends
+/// just before the last 8 columns are completely visible.
+pub fn scroll_steps(columns: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let steps = columns.len().saturating_sub(WINDOW);
+    columns.windows(WINDOW).take(steps)
 }
 
 fn on_canvas(x: i64, y: i64) -> Option<(usize, usize)> {
@@ -256,21 +252,19 @@ fn on_canvas(x: i64, y: i64) -> Option<(usize, usize)> {
 
 /// Returns one eighth of a circle around (0, 0).
 fn circle_points(radius: i32) -> impl Iterator<Item = (i64, i64)> {
-    let radius = i64::from(radius);
-    let mut x = radius;
+    let mut x = i64::from(radius);
     let mut y = 0;
-    let mut error = 1 - radius;
+    let mut error = -x;
     std::iter::from_fn(move || {
         if y > x {
             return None;
         }
         let point = (x, y);
+        error += 2 * y + 1;
         y += 1;
-        if error < 0 {
-            error += 2 * y + 1;
-        } else {
+        if error > 0 {
+            error += 2 - 2 * x;
             x -= 1;
-            error += 2 * (y - x) + 1;
         }
         Some(point)
     })
@@ -279,6 +273,7 @@ fn circle_points(radius: i32) -> impl Iterator<Item = (i64, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::font;
 
     const RED: Rgb = Rgb(250, 0, 0);
 
@@ -343,14 +338,24 @@ mod tests {
     fn draws_arrows() {
         let expected = "\
 ........
-.....#..
+........
 ......#.
 ...#####
 ......#.
-.....#..
+........
 ........
 ........";
         expect(|canvas| canvas.arrow(3, 3, 0, 5, RED), expected);
+        let expected = "\
+........
+........
+..#.....
+...#....
+..#.....
+........
+........
+........";
+        expect(|canvas| canvas.arrow(3, 3, 0, 1, RED), expected);
     }
 
     #[test]
@@ -384,16 +389,19 @@ mod tests {
     }
 
     #[test]
-    fn huge_shapes_are_fast_and_cover_everything() {
+    fn huge_shapes_are_fast_and_complete() {
+        for (x, y) in [(0, 0), (-60, 4), (20, 70)] {
+            let mut all_circles = Canvas::new();
+            for radius in 0..200 {
+                all_circles.circle(x, y, radius, RED);
+            }
+            let expected = show(&all_circles);
+            expect(
+                |canvas| canvas.fill_circle(x, y, 1_000_000_000, RED),
+                &expected,
+            );
+        }
         let everything = ["########"; 8].join("\n");
-        expect(
-            |canvas| canvas.fill_circle(0, 0, 1_000_000, RED),
-            &everything,
-        );
-        expect(
-            |canvas| canvas.fill_circle(-1000, 4, 1_010, RED),
-            &everything,
-        );
         expect(
             |canvas| canvas.fill_rectangle(-5, -5, i32::MAX, i32::MAX, RED),
             &everything,
@@ -405,7 +413,7 @@ mod tests {
         let nothing = show(&Canvas::new());
         for size in [0, -1, i32::MIN] {
             expect(|canvas| canvas.line(3, 3, 0, size, RED), &nothing);
-            expect(|canvas| canvas.rectangle(3, 3, size, 2, RED), &nothing);
+            expect(|canvas| canvas.arrow(3, 3, 0, size, RED), &nothing);
             expect(|canvas| canvas.fill_rectangle(3, 3, 2, size, RED), &nothing);
         }
         expect(|canvas| canvas.circle(3, 3, -1, RED), &nothing);
@@ -413,18 +421,33 @@ mod tests {
     }
 
     #[test]
+    fn rectangles_without_a_width_are_two_lines() {
+        let expected = "\
+........
+..##....
+..##....
+........
+........
+........
+........
+........";
+        expect(|canvas| canvas.rectangle(3, 1, 0, 2, RED), expected);
+    }
+
+    #[test]
     fn shows_two_digits_and_the_sign_below() {
         let expected = "\
 ........
-..#..###
-.##..#.#
-..#..#.#
-..#..#.#
-.###.###
+.#..###.
+##..#.#.
+.#..#.#.
+.#..#.#.
+###.###.
 ........
-.###....";
+###.....";
+        let columns = font::small_columns("10");
         expect(
-            |canvas| canvas.small_text("10", true, RED, Rgb::BLACK),
+            |canvas| canvas.small_text(&columns, true, RED, Rgb::BLACK),
             expected,
         );
     }
@@ -440,7 +463,8 @@ mod tests {
 .##..##.
 #######.
 ........";
-        expect(|canvas| canvas.big_char("L", RED, Rgb::BLACK), expected);
+        let columns = font::big_columns("L").unwrap();
+        expect(|canvas| canvas.text(&columns, 0, RED, Rgb::BLACK), expected);
     }
 
     #[test]
@@ -477,11 +501,13 @@ mod tests {
     }
 
     #[test]
-    fn scrolls_in_from_the_right_and_out_to_the_left() {
-        let steps = scroll_steps(&[1]);
-        assert_eq!(steps.len(), 10);
-        assert_eq!(steps[0], [0; 8]);
-        assert_eq!(steps[1], [0, 0, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(steps[9], [0; 8]);
+    fn scrolls_by_one_column_until_just_before_the_end() {
+        let columns: Vec<_> = (0..16).collect();
+        let steps: Vec<_> = scroll_steps(&columns).collect();
+        assert_eq!(steps.len(), 8);
+        assert_eq!(steps[0], &columns[..8]);
+        assert_eq!(steps[7], &columns[7..15]);
+        assert_eq!(scroll_steps(&columns[..8]).count(), 0);
+        assert_eq!(scroll_steps(&[]).count(), 0);
     }
 }

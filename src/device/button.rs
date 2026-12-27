@@ -17,6 +17,18 @@ impl Button {
         self as usize
     }
 
+    /// The pin of the board that the button is connected to
+    pub const fn pin(self) -> i32 {
+        match self {
+            Self::L1 => 0,
+            Self::L2 => 32,
+            Self::L3 => 33,
+            Self::R1 => 14,
+            Self::R2 => 13,
+            Self::R3 => 27,
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::L1 => "L1",

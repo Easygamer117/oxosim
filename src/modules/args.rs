@@ -4,7 +4,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
-use crate::device::Rgb;
+use crate::device::{Button, Rgb};
 
 /// Colors are tuples in Python.
 pub type Color = (u8, u8, u8);
@@ -101,6 +101,15 @@ impl<'py> FromPyObject<'_, 'py> for DimFactor {
     }
 }
 
+/// Returns the button that is connected to a pin.
+pub fn button(pin: i32) -> PyResult<Button> {
+    let button = Button::ALL.into_iter().find(|button| button.pin() == pin);
+    button.ok_or_else(|| {
+        let message = format!("{pin} is not a button, use a constant such as BUTTON_L1");
+        PyValueError::new_err(message)
+    })
+}
+
 /// Returns `value` if it is in 0..`end`.
 pub fn index(name: &str, value: i32, end: i32) -> PyResult<usize> {
     match usize::try_from(value) {
@@ -112,6 +121,10 @@ pub fn index(name: &str, value: i32, end: i32) -> PyResult<usize> {
     }
 }
 
+/// The board needs this many seconds to show something. It also waits so long
+/// when a program asks for an input, because most programs do this in a loop.
+pub const SHORT_PAUSE: f64 = 0.01;
+
 /// Waits like `time.sleep`, which callbacks can interrupt.
 pub fn sleep(py: Python<'_>, seconds: f64) -> PyResult<()> {
     // An input can arrive just before the sleep, which then doesn't notice it.
@@ -120,10 +133,18 @@ pub fn sleep(py: Python<'_>, seconds: f64) -> PyResult<()> {
     Ok(())
 }
 
+const RED: Rgb = Rgb(255, 0, 0);
+const GREEN: Rgb = Rgb(0, 255, 0);
+const BLUE: Rgb = Rgb(0, 0, 255);
+const YELLOW: Rgb = Rgb(255, 255, 0);
+const CYAN: Rgb = Rgb(0, 255, 255);
+const MAGENTA: Rgb = Rgb(255, 0, 255);
+pub const BASE_COLORS: [Rgb; 7] = [RED, GREEN, BLUE, Rgb::WHITE, YELLOW, CYAN, MAGENTA];
+
 /// Adds what all modules that draw have in common.
-pub fn add_colors(module: &Bound<'_, PyModule>, red: Rgb, green: Rgb, blue: Rgb) -> PyResult<()> {
+pub fn add_colors(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = module.py();
-    let colors = base_colors(red, green, blue).map(Color::from);
+    let colors = BASE_COLORS.map(Color::from);
     let names = ["RED", "GREEN", "BLUE", "WHITE", "YELLOW", "CYAN", "MAGENTA"];
     for (name, color) in names.into_iter().zip(colors) {
         module.add(name, color)?;
@@ -137,11 +158,4 @@ pub fn add_colors(module: &Bound<'_, PyModule>, red: Rgb, green: Rgb, blue: Rgb)
         .get_item((&int, &int, &int))?;
     module.add("Color", color)?;
     module.add("sleep", py.import("time")?.getattr("sleep")?)
-}
-
-pub const fn base_colors(red: Rgb, green: Rgb, blue: Rgb) -> [Rgb; 7] {
-    let yellow = Rgb(255, 255, 0);
-    let cyan = Rgb(0, 255, 255);
-    let magenta = Rgb(255, 0, 255);
-    [red, green, blue, Rgb::WHITE, yellow, cyan, magenta]
 }

@@ -1,17 +1,15 @@
-//! The small and the large font. Columns are bit masks with the top row in bit 0.
+//! The small and the large font of the board. Columns are bit masks with the top
+//! row in bit 0.
 
-/// Five rows of three pixels per character
+/// Five rows of three pixels per character. All others are blank.
 const SMALL: &[(char, &str)] = &[
-    (' ', "... ... ... ... ..."),
     ('!', ".#. .#. .#. ... .#."),
     ('"', "#.# #.# ... ... ..."),
-    ('%', "#.# ..# .#. #.. #.#"),
-    ('\'', ".#. .#. ... ... ..."),
-    ('(', "..# .#. .#. .#. ..#"),
-    (')', "#.. .#. .#. .#. #.."),
-    ('*', "#.# .#. ### .#. #.#"),
+    ('\'', "..# ..# ... ... ..."),
+    ('(', "..# .#. #.. .#. ..#"),
+    (')', "#.. .#. ..# .#. #.."),
+    ('*', "... #.# .#. #.# ..."),
     ('+', "... .#. ### .#. ..."),
-    (',', "... ... ... .#. #.."),
     ('-', "... ... ### ... ..."),
     ('.', "... ... ... ... .#."),
     ('/', "..# ..# .#. #.. #.."),
@@ -24,46 +22,43 @@ const SMALL: &[(char, &str)] = &[
     ('6', "### #.. ### #.# ###"),
     ('7', "### ..# ..# ..# ..#"),
     ('8', "### #.# ### #.# ###"),
-    ('9', "### #.# ### ..# ###"),
+    ('9', "### #.# ### ..# ..#"),
     (':', "... .#. ... .#. ..."),
-    (';', "... .#. ... .#. #.."),
-    ('<', "..# .#. #.. .#. ..#"),
+    ('<', "... .#. #.. .#. ..."),
     ('=', "... ### ... ### ..."),
-    ('>', "#.. .#. ..# .#. #.."),
-    ('?', "### ..# .#. ... .#."),
-    ('A', ".#. #.# ### #.# #.#"),
-    ('B', "##. #.# ##. #.# ##."),
-    ('C', ".## #.. #.. #.. .##"),
-    ('D', "##. #.# #.# #.# ##."),
-    ('E', "### #.. ##. #.. ###"),
+    ('>', "... .#. ..# .#. ..."),
+    ('A', "### #.# ### #.# #.#"),
+    ('B', "### #.# ### #.# ###"),
+    ('C', "### #.. #.. #.. ###"),
+    ('D', "### #.# #.# #.# ###"),
+    ('E', "### #.. ### #.. ###"),
     ('F', "### #.. ##. #.. #.."),
-    ('G', ".## #.. #.# #.# .##"),
+    ('G', "### #.. #.# #.# ###"),
     ('H', "#.# #.# ### #.# #.#"),
     ('I', "### .#. .#. .#. ###"),
-    ('J', "..# ..# ..# #.# .#."),
-    ('K', "#.# #.# ##. #.# #.#"),
+    ('J', "..# ..# #.# #.# ###"),
+    ('K', "#.# ##. #.. ##. #.#"),
     ('L', "#.. #.. #.. #.. ###"),
     ('M', "#.# ### ### #.# #.#"),
-    ('N', "##. #.# #.# #.# #.#"),
+    ('N', "### #.# #.# #.# #.#"),
     ('O', ".#. #.# #.# #.# .#."),
-    ('P', "##. #.# ##. #.. #.."),
-    ('Q', ".#. #.# #.# ### .##"),
-    ('R', "##. #.# ##. #.# #.#"),
-    ('S', ".## #.. .#. ..# ##."),
+    ('P', "### #.# ### #.. #.."),
+    ('Q', "### #.# #.# ##. .##"),
+    ('R', "### #.# ### ##. #.#"),
+    ('S', "### #.. ### ..# ###"),
     ('T', "### .#. .#. .#. .#."),
     ('U', "#.# #.# #.# #.# ###"),
     ('V', "#.# #.# #.# #.# .#."),
-    ('W', "#.# #.# ### ### #.#"),
+    ('W', "#.# #.# #.# ### #.#"),
     ('X', "#.# #.# .#. #.# #.#"),
     ('Y', "#.# #.# .#. .#. .#."),
     ('Z', "### ..# .#. #.. ###"),
-    ('_', "... ... ... ... ###"),
 ];
 
-/// Eight rows per character with the leftmost pixel in the lowest bit, for ASCII
-/// and Latin-1 without control characters. From the public domain font8x8.
+/// Eight rows per ASCII character without control characters, with the leftmost
+/// pixel in the lowest bit. From the public domain font8x8.
 #[rustfmt::skip]
-const BIG: [u64; 192] = [
+const BIG: [u64; 96] = [
     0x0000000000000000, 0x183c3c1818001800, 0x3636000000000000, 0x36367f367f363600,
     0x0c3e031e301f0c00, 0x006333180c666300, 0x1c361c6e3b336e00, 0x0606030000000000,
     0x180c0606060c1800, 0x060c1818180c0600, 0x00663cff3c660000, 0x000c0c3f0c0c0000,
@@ -88,30 +83,6 @@ const BIG: [u64; 192] = [
     0x080c3e0c0c2c1800, 0x0000333333336e00, 0x00003333331e0c00, 0x0000636b7f7f3600,
     0x000063361c366300, 0x00003333333e301f, 0x00003f190c263f00, 0x380c0c070c0c3800,
     0x1818180018181800, 0x070c0c380c0c0700, 0x6e3b000000000000, 0x0000000000000000,
-    0x0000000000000000, 0x1818001818181800, 0x18187e03037e1818, 0x1c36260f06673f00,
-    0x0000633e363e6300, 0x33331e3f0c3f0c0c, 0x1818180018181800, 0x7cc61c36361c331e,
-    0x3300000000000000, 0x3c4299858599423c, 0x3c36367c00000000, 0x00cc663366cc0000,
-    0x0000003f30300000, 0x0000000000000000, 0x3c429da59da5423c, 0x7e00000000000000,
-    0x1c36361c00000000, 0x18187e1818007e00, 0x180c000000000000, 0x0000000000000000,
-    0x0000000000000000, 0x00006666663e0603, 0xfedbdbded8d8d800, 0x0000001818000000,
-    0x000000000018301e, 0x080c081c00000000, 0x1c36361c00000000, 0x003366cc66330000,
-    0xc36333bdecf6f303, 0xc363337bcc6633f0, 0x03c463b4dbace680, 0x0c000c0603331e00,
-    0x07001c36637f6300, 0x70001c36637f6300, 0x1c36003e637f6300, 0x6e3b003e637f6300,
-    0x631c36637f636300, 0x0c0c001e333f3300, 0x7c36337f33337300, 0x1e3303331e18301e,
-    0x07003f061e063f00, 0x38003f061e063f00, 0x0c123f061e063f00, 0x36003f061e063f00,
-    0x07001e0c0c0c1e00, 0x38001e0c0c0c1e00, 0x0c12001e0c0c1e00, 0x33001e0c0c0c1e00,
-    0x3f666f6f66663f00, 0x3f0033373f3b3300, 0x0e00183c663c1800, 0x7000183c663c1800,
-    0x3c66183c663c1800, 0x6e3b003e63633e00, 0xc3183c66663c1800, 0x00361c081c360000,
-    0x5c36737b6f361d00, 0x0e00666666663c00, 0x7000666666663c00, 0x3c66006666663c00,
-    0x3300333333331e00, 0x700066663c181800, 0x0f063e66663e060f, 0x001e331f331f0303,
-    0x07001e303e337e00, 0x38001e303e337e00, 0x7ec33c607c66fc00, 0x6e3b1e303e337e00,
-    0x33001e303e337e00, 0x0c0c1e303e337e00, 0x0000fe30fe33fe00, 0x00001e03031e301c,
-    0x07001e333f031e00, 0x38001e333f031e00, 0x7ec33c667e063c00, 0x33001e333f031e00,
-    0x07000e0c0c0c1e00, 0x1c000e0c0c0c1e00, 0x3e631c1818183c00, 0x33000e0c0c0c1e00,
-    0x1b0e1b303e331e00, 0x001f001f33333300, 0x0007001e33331e00, 0x0038001e33331e00,
-    0x1e33001e33331e00, 0x6e3b001e33331e00, 0x0033001e33331e00, 0x1818007e00181800,
-    0x00603c767e6e3c06, 0x0007003333337e00, 0x0038003333337e00, 0x1e33003333337e00,
-    0x0033003333337e00, 0x00380033333e301f, 0x0000063e663e0600, 0x00330033333e301f,
 ];
 
 pub const SMALL_WIDTH: usize = 3;
@@ -120,21 +91,17 @@ pub fn small_columns(text: &str) -> Vec<u8> {
     text.chars().flat_map(small_glyph).collect()
 }
 
-pub fn big_columns(text: &str) -> Vec<u8> {
-    text.chars().flat_map(big_glyph).collect()
+/// Returns the first character that does not exist as an error.
+pub fn big_columns(text: &str) -> Result<Vec<u8>, char> {
+    let glyphs = text.chars().map(|char| big_glyph(char).ok_or(char));
+    Ok(glyphs.collect::<Result<Vec<_>, _>>()?.concat())
 }
 
 /// The columns of a character and the gap after it
 fn small_glyph(char: char) -> [u8; SMALL_WIDTH + 1] {
-    let mut uppercase = char.to_uppercase();
-    let char = match (uppercase.next(), uppercase.next()) {
-        (Some(single), None) => single,
-        _ => '?',
-    };
-    let find = |char| SMALL.iter().find(|(known, _)| *known == char);
-    let rows = find(char)
-        .or_else(|| find('?'))
-        .map_or("", |(_, rows)| rows);
+    let char = char.to_ascii_uppercase();
+    let rows = SMALL.iter().find(|(known, _)| *known == char);
+    let rows = rows.map_or("", |(_, rows)| rows);
     let mut columns = [0; SMALL_WIDTH + 1];
     for (y, row) in rows.split(' ').enumerate() {
         for (x, pixel) in row.bytes().enumerate() {
@@ -144,17 +111,13 @@ fn small_glyph(char: char) -> [u8; SMALL_WIDTH + 1] {
     columns
 }
 
-fn big_glyph(char: char) -> [u8; 8] {
-    let index = match char {
-        ' '..='\u{7f}' => char as usize - 0x20,
-        '\u{a0}'..='\u{ff}' => char as usize - 0x40,
-        _ => '?' as usize - 0x20,
-    };
-    let rows = BIG[index].to_be_bytes();
-    std::array::from_fn(|x| {
+fn big_glyph(char: char) -> Option<[u8; 8]> {
+    let index = (char as usize).checked_sub(0x20)?;
+    let rows = BIG.get(index)?.to_be_bytes();
+    Some(std::array::from_fn(|x| {
         let pixels = rows.iter().enumerate();
         pixels.fold(0, |column, (y, row)| column | (row >> x & 1) << y)
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -171,14 +134,15 @@ mod tests {
     }
 
     #[test]
-    fn unknown_characters_become_question_marks() {
-        assert_eq!(small_columns("ß€"), small_columns("??"));
-        assert_eq!(big_columns("\n€"), big_columns("??"));
-        assert_ne!(big_columns("ä"), big_columns("?"));
+    fn small_letters_have_one_size() {
+        assert_eq!(small_columns("l"), [0b11111, 0b10000, 0b10000, 0]);
     }
 
     #[test]
-    fn small_letters_have_one_size() {
-        assert_eq!(small_columns("l"), [0b11111, 0b10000, 0b10000, 0]);
+    fn unknown_characters_are_blank_or_an_error() {
+        assert_eq!(small_columns("?ä"), [0; 8]);
+        assert_eq!(big_columns("aä€"), Err('ä'));
+        assert_eq!(big_columns("\n"), Err('\n'));
+        assert_eq!(big_columns(" "), Ok(vec![0; 8]));
     }
 }

@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 
-use super::args::{Color, index};
-use crate::device::{Button, DEVICE, Frame, Tilt};
+use super::args::{Color, button};
+use crate::device::{DEVICE, Frame, Tilt};
 
 /// Takes the place of the person holding the board, for the tests of oxosim.
 #[pymodule(submodule)]
@@ -11,14 +11,14 @@ pub mod testing {
 }
 
 #[pyfunction]
-fn press(button: i32) -> PyResult<()> {
-    DEVICE.press(Button::ALL[index("button", button, 6)?]);
+fn press(pin: i32) -> PyResult<()> {
+    DEVICE.press(button(pin)?);
     Ok(())
 }
 
 #[pyfunction]
-fn release(button: i32) -> PyResult<()> {
-    DEVICE.release(Button::ALL[index("button", button, 6)?]);
+fn release(pin: i32) -> PyResult<()> {
+    DEVICE.release(button(pin)?);
     Ok(())
 }
 

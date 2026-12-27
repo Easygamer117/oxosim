@@ -68,8 +68,8 @@ impl<'a> Controls<'a> {
             }
             KeyCode::Left => self.tilt(-TILT_STEP, 0.0),
             KeyCode::Right => self.tilt(TILT_STEP, 0.0),
-            KeyCode::Up => self.tilt(0.0, TILT_STEP),
-            KeyCode::Down => self.tilt(0.0, -TILT_STEP),
+            KeyCode::Up => self.tilt(0.0, -TILT_STEP),
+            KeyCode::Down => self.tilt(0.0, TILT_STEP),
             KeyCode::Char('0') => self.device.set_tilt(Tilt::default()),
             KeyCode::Char(' ') if key.kind == KeyEventKind::Press => self.device.tap(),
             _ => {}
@@ -118,6 +118,8 @@ fn button_for(key: char) -> Option<Button> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
 
     fn key(code: KeyCode, kind: KeyEventKind) -> KeyEvent {
@@ -155,13 +157,15 @@ mod tests {
         let presses = |interval| {
             let device = Device::new();
             let mut controls = Controls::new(&device, false);
+            let pressed = device.watch(Button::L1);
             let start = Instant::now();
-            for i in 0..10 {
-                let now = start + Duration::from_millis(interval) * i;
-                controls.update(now);
-                controls.handle(key(KeyCode::Char('q'), KeyEventKind::Press), now);
-            }
-            device.snapshot().presses[Button::L1.index()]
+            let times = (0..10).map(|i| start + Duration::from_millis(interval) * i);
+            let is_new = |now: &Instant| {
+                controls.update(*now);
+                controls.handle(key(KeyCode::Char('q'), KeyEventKind::Press), *now);
+                pressed.swap(false, Ordering::SeqCst)
+            };
+            times.filter(is_new).count()
         };
         assert_eq!(presses(120), 10);
         assert_eq!(presses(200), 10);
@@ -182,7 +186,7 @@ mod tests {
             device.snapshot().tilt,
             Tilt {
                 roll: 90.0,
-                pitch: -10.0
+                pitch: 10.0
             }
         );
         controls.handle(key(KeyCode::Char('0'), KeyEventKind::Press), Instant::now());

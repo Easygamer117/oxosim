@@ -41,15 +41,26 @@ pub fn install(py: Python<'_>) -> PyResult<()> {
     Ok(())
 }
 
-/// Calls `handler` on the main thread for each `input`.
+/// Calls `handler` on the main thread for each `input`, instead of the last one.
 pub fn register(
     py: Python<'_>,
     input: Input,
     handler: impl Fn(Python<'_>) -> PyResult<()> + Send + Sync + 'static,
 ) -> PyResult<()> {
     install(py)?;
+    unregister(input);
     lock(&HANDLERS).push((input, Arc::new(handler)));
     Ok(())
+}
+
+pub fn unregister(input: Input) {
+    let old = {
+        let mut handlers = lock(&HANDLERS);
+        let index = handlers.iter().position(|(other, _)| *other == input);
+        index.map(|index| handlers.remove(index))
+    };
+    // It is dropped after the lock, because this can run Python code.
+    drop(old);
 }
 
 /// No callback runs anymore after this.
@@ -127,12 +138,11 @@ fn dispatch(py: Python<'_>) -> PyResult<()> {
         let Some(input) = lock(&PENDING).pop_front() else {
             return Ok(());
         };
-        let handlers: Vec<_> = lock(&HANDLERS)
+        let handler = lock(&HANDLERS)
             .iter()
-            .filter(|(expected, _)| *expected == input)
-            .map(|(_, handler)| Arc::clone(handler))
-            .collect();
-        for handler in handlers {
+            .find(|(expected, _)| *expected == input)
+            .map(|(_, handler)| Arc::clone(handler));
+        if let Some(handler) = handler {
             handler(py)?;
         }
     }

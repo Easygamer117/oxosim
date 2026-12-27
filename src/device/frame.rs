@@ -5,6 +5,9 @@ impl Rgb {
     pub const BLACK: Self = Self(0, 0, 0);
     pub const WHITE: Self = Self(255, 255, 255);
 
+    /// The highest value that LEDs get. The board only uses half of their brightness.
+    pub const LED_MAX: u8 = 128;
+
     /// Converts a color number such as `0xff8000`.
     pub fn from_number(number: i64) -> Self {
         let [.., r, g, b] = number.to_be_bytes();
@@ -22,6 +25,15 @@ impl Rgb {
             _ => ((f64::from(component) / factor) as u8).max(1),
         };
         Self(reduce(self.0), reduce(self.1), reduce(self.2))
+    }
+
+    /// Returns what an LED gets for this color, with the brightness divided by `dim`.
+    pub fn on_led(self, dim: f64) -> Self {
+        let convert = |component: u8| match component.div_ceil(2) {
+            0 => 0,
+            half => ((f64::from(half) / dim + 0.5) as u8).max(1),
+        };
+        Self(convert(self.0), convert(self.1), convert(self.2))
     }
 }
 
@@ -62,5 +74,11 @@ mod tests {
     fn reducing_keeps_colors_visible() {
         assert_eq!(Rgb(200, 5, 0).reduced(20.0), Rgb(10, 1, 0));
         assert_eq!(Rgb(200, 5, 0).reduced(0.5), Rgb(255, 10, 0));
+    }
+
+    #[test]
+    fn leds_get_half_the_brightness() {
+        assert_eq!(Rgb(255, 10, 1).on_led(1.0), Rgb(Rgb::LED_MAX, 5, 1));
+        assert_eq!(Rgb(255, 3, 0).on_led(20.0), Rgb(6, 1, 0));
     }
 }

@@ -232,12 +232,12 @@ fn light(Rgb(r, g, b): Rgb) -> Light {
     const GREEN: Light = [0.025, 0.744, 0.1];
     const BLUE: Light = [0.0, 0.2, 0.858];
 
-    let [r, g, b] = [r, g, b].map(|value| f64::from(value) / 255.0);
+    let [r, g, b] = [r, g, b].map(|value| f64::from(value) / f64::from(Rgb::LED_MAX));
     std::array::from_fn(|i| r * RED[i] + g * GREEN[i] + b * BLUE[i])
 }
 
 fn brightness(Rgb(r, g, b): Rgb) -> f64 {
-    f64::from(r.max(g).max(b)) / 255.0
+    f64::from(r.max(g).max(b)) / f64::from(Rgb::LED_MAX)
 }
 
 fn add(light: Light, other: Light, share: f64) -> Light {
@@ -272,7 +272,7 @@ mod tests {
         let device = Snapshot {
             // The first and the last LED
             frame: Frame::from_fn(|x, y| match (x, y) {
-                (0, 0) | (7, 7) => Rgb(255, 0, 0),
+                (0, 0) | (7, 7) => Rgb(Rgb::LED_MAX, 0, 0),
                 _ => Rgb::BLACK,
             }),
             tone: Some(440.0),
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn white_stays_white() {
-        let white = to_screen(light(Rgb(255, 255, 255)));
+        let white = to_screen(light(Rgb::WHITE.on_led(1.0)));
         assert_eq!(white, Color::Rgb(255, 255, 255));
     }
 }

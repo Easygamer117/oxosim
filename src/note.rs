@@ -1,35 +1,49 @@
-const C: f64 = 261.626; // Hz
+/// The notes of the board from C to c3 in hertz, with `c2#` as low as it is there.
+const NOTES: [(&str, u16); 38] = [
+    ("r", 0),
+    ("C", 131),
+    ("C#", 139),
+    ("D", 147),
+    ("D#", 156),
+    ("E", 165),
+    ("F", 175),
+    ("F#", 185),
+    ("G", 196),
+    ("G#", 208),
+    ("A", 220),
+    ("A#", 233),
+    ("H", 247),
+    ("c", 262),
+    ("c#", 277),
+    ("d", 294),
+    ("d#", 313),
+    ("e", 330),
+    ("f", 349),
+    ("f#", 370),
+    ("g", 392),
+    ("g#", 415),
+    ("a", 440),
+    ("a#", 466),
+    ("h", 494),
+    ("c2", 523),
+    ("c2#", 524),
+    ("d2", 587),
+    ("d2#", 622),
+    ("e2", 659),
+    ("f2", 698),
+    ("f2#", 740),
+    ("g2", 784),
+    ("g2#", 831),
+    ("a2", 880),
+    ("a2#", 932),
+    ("h2", 988),
+    ("c3", 1046),
+];
 
 /// Converts a note such as `C#`, `c` or `c2#` to hertz. A rest is 0.
 pub fn frequency(note: &str) -> Option<f64> {
-    if note == "r" {
-        return Some(0.0);
-    }
-    let mut chars = note.chars();
-    let name = chars.next()?;
-    let semitone = match name.to_ascii_lowercase() {
-        'c' => 0,
-        'd' => 2,
-        'e' => 4,
-        'f' => 5,
-        'g' => 7,
-        'a' => 9,
-        'h' => 11,
-        _ => return None,
-    };
-    let suffix = chars.as_str();
-    let (octave, sharp) = match suffix.strip_suffix('#') {
-        Some(octave) => (octave, 1),
-        None => (suffix, 0),
-    };
-    let octave = match octave {
-        "" | "2" | "3" if name.is_ascii_uppercase() => -1,
-        "" => 0,
-        "2" => 1,
-        "3" => 2,
-        _ => return None,
-    };
-    Some(C * 2_f64.powf(f64::from(octave) + f64::from(semitone + sharp) / 12.0))
+    let (_, frequency) = NOTES.iter().find(|(name, _)| *name == note)?;
+    Some((*frequency).into())
 }
 
 #[cfg(test)]
@@ -38,13 +52,9 @@ mod tests {
 
     #[test]
     fn notes_have_frequencies() {
-        let notes = ["C", "c", "a", "c2", "c2#", "h2", "c3", "r"];
-        let frequencies = notes.map(|note| frequency(note).unwrap().round());
-        assert_eq!(
-            frequencies,
-            [131.0, 262.0, 440.0, 523.0, 554.0, 988.0, 1047.0, 0.0]
-        );
-        for unknown in ["", "x", "c4", "c##", "ä"] {
+        assert_eq!(frequency("a"), Some(440.0));
+        assert_eq!(frequency("r"), Some(0.0));
+        for unknown in ["", "x", "c4", "C2", "c##", " c", "ä"] {
             assert_eq!(frequency(unknown), None, "{unknown}");
         }
     }

@@ -20,7 +20,7 @@ import fcntl
 import pty
 import termios
 
-RED_LED = "48;2;25"
+RED_LED = "48;2;252;69;60"
 KEYS = "quit"
 
 
@@ -148,7 +148,7 @@ print("bye")
     terminal.type("q")
     terminal.wait_for("clicked 0")
     terminal.type("\x1b[C ")
-    terminal.wait_for("tapped 10.0")
+    terminal.wait_for("tapped 10")
     terminal.type("k")
     terminal.wait_for("bye")
     assert terminal.exit_code() == 0
@@ -287,8 +287,8 @@ def on_click(pin: int) -> None:
 
 def click() -> None:
     for i in range(50):
-        testing.press(0)
-        testing.release(0)
+        testing.press(BUTTON_L1)
+        testing.release(BUTTON_L1)
         while count == i:
             pass
 

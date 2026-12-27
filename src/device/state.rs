@@ -1,4 +1,5 @@
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{Button, Frame};
 use crate::sync::lock;
@@ -7,14 +8,14 @@ use crate::sync::lock;
 pub struct Tilt {
     /// Positive when tilted to the right.
     pub roll: f64,
-    /// Positive when tilted away from the user.
+    /// Positive when tilted towards the user.
     pub pitch: f64,
 }
 
 /// Something that programs can react to with a callback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
-    Pressed(Button),
+    Released(Button),
     Tapped,
 }
 
@@ -22,8 +23,6 @@ pub enum Input {
 pub struct Snapshot {
     pub frame: Frame,
     pub pressed: [bool; Button::COUNT],
-    /// How often each button was pressed so far.
-    pub presses: [u64; Button::COUNT],
     pub taps: u64,
     pub tilt: Tilt,
     /// Frequency in hertz, if the buzzer is on.
@@ -34,6 +33,8 @@ type Listener = fn(Input);
 
 pub struct Device {
     state: Mutex<Snapshot>,
+    /// What gets set when a button is pressed
+    watchers: Mutex<[Option<Arc<AtomicBool>>; Button::COUNT]>,
     listener: Mutex<Option<Listener>>,
 }
 
@@ -43,7 +44,6 @@ impl Device {
             state: Mutex::new(Snapshot {
                 frame: Frame::black(),
                 pressed: [false; Button::COUNT],
-                presses: [0; Button::COUNT],
                 taps: 0,
                 tilt: Tilt {
                     roll: 0.0,
@@ -51,6 +51,7 @@ impl Device {
                 },
                 tone: None,
             }),
+            watchers: Mutex::new([const { None }; Button::COUNT]),
             listener: Mutex::new(None),
         }
     }
@@ -67,16 +68,17 @@ impl Device {
 /// Used by the person holding the board.
 impl Device {
     pub fn press(&self, button: Button) {
-        let mut state = self.state();
-        if !std::mem::replace(&mut state.pressed[button.index()], true) {
-            state.presses[button.index()] += 1;
-            drop(state);
-            self.emit(Input::Pressed(button));
+        let was_pressed = std::mem::replace(&mut self.state().pressed[button.index()], true);
+        if !was_pressed && let Some(watcher) = &lock(&self.watchers)[button.index()] {
+            watcher.store(true, Ordering::SeqCst);
         }
     }
 
     pub fn release(&self, button: Button) {
-        self.state().pressed[button.index()] = false;
+        let was_pressed = std::mem::take(&mut self.state().pressed[button.index()]);
+        if was_pressed {
+            self.emit(Input::Released(button));
+        }
     }
 
     pub fn set_tilt(&self, tilt: Tilt) {
@@ -106,6 +108,13 @@ impl Device {
         self.state().tone = frequency;
     }
 
+    /// Returns what is set when the button is pressed, instead of the last one.
+    pub fn watch(&self, button: Button) -> Arc<AtomicBool> {
+        let watcher = Arc::default();
+        lock(&self.watchers)[button.index()] = Some(Arc::clone(&watcher));
+        watcher
+    }
+
     pub fn set_listener(&self, listener: Listener) {
         *lock(&self.listener) = Some(listener);
     }
@@ -121,16 +130,23 @@ mod tests {
         let device = Device::new();
         device.set_listener(|input| lock(&INPUTS).push(input));
 
+        let old_watcher = device.watch(Button::R2);
+        let watcher = device.watch(Button::R2);
+        let was_pressed = || watcher.swap(false, Ordering::SeqCst);
+
         device.release(Button::R2);
         device.press(Button::R2);
+        assert!(was_pressed());
         device.press(Button::R2);
+        assert!(!was_pressed());
         device.release(Button::R2);
         device.press(Button::R2);
         device.tap();
 
-        assert_eq!(device.snapshot().presses, [0, 0, 0, 0, 2, 0]);
+        assert!(was_pressed());
+        assert!(!old_watcher.load(Ordering::SeqCst));
         assert_eq!(device.snapshot().taps, 1);
-        let pressed = Input::Pressed(Button::R2);
-        assert_eq!(*lock(&INPUTS), [pressed, pressed, Input::Tapped]);
+        let released = Input::Released(Button::R2);
+        assert_eq!(*lock(&INPUTS), [released, Input::Tapped]);
     }
 }
