@@ -1,2 +1,9 @@
 /target
+/dist
+.venv/
+__pycache__/
+*.abi3.so
+*.pyd
+*.pdb
+*.dSYM/
 .DS_Store

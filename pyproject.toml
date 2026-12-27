@@ -1,0 +1,39 @@
+[build-system]
+requires = ["maturin>=1.14,<2"]
+build-backend = "maturin"
+
+[project]
+name = "oxosim"
+description = "Simulator for the Oxocard with its 8x8 LED matrix"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[dependency-groups]
+dev = ["mypy", "pyrefly", "pyright", "pytest", "ty"]
+
+# Otherwise uv would not notice changes in the Rust code.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "python/**/*.py*" },
+]
+
+[tool.maturin]
+module-name = "oxosim._native"
+python-source = "python"
+python-packages = [
+    "music",
+    "oxoaccelerometer",
+    "oxobutton",
+    "oxocard",
+    "oxocardext",
+    "oxosim",
+    "oxosnake",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

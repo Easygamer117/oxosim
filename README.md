@@ -1,28 +1,37 @@
 # oxosim
 
-Runs Python programs for the [Oxocard](https://oxocard.ch) with 8x8 LED matrix
-in the terminal. Unofficial, needs Python 3.9 or newer.
+Python library that simulates the [Oxocard](https://oxocard.ch) with 8x8 LED
+matrix in the terminal. Unofficial, written in Rust, needs Python 3.10 or newer.
 
 ```sh
-cargo install --path cli --locked
-
-oxosim new blink
-oxosim run blink
+uv init --no-package blink
+cd blink
+uv add --dev git+https://github.com/Easygamer117/oxosim
 ```
 
-The terminal shows the LEDs and keys below everything the program prints.
-`oxosim check` only checks the types, `oxosim init` sets up an existing
-directory. See `oxosim help` for more.
+This needs [Rust](https://rustup.rs), because uv compiles the library. The
+[releases](https://github.com/Easygamer117/oxosim/releases) have compiled wheels,
+which `uv add --dev ./oxosim-….whl` installs without Rust.
 
-## Type checking
+Programs import the same modules as on the board, for example in `main.py`:
 
-`oxosim check` uses the first of these that is installed:
-[pyrefly](https://pyrefly.org), [ty](https://docs.astral.sh/ty/),
-[pyright](https://microsoft.github.io/pyright/), [mypy](https://mypy-lang.org).
-Its own configuration decides on the rules.
+```python
+from oxobutton import *
+from oxocard import *
 
-With `type-check` turned on, `oxosim run` checks first and refuses programs with
-errors. If the type checker is not installed, the program just runs.
+button = Button(BUTTON_L1)
+while not button.wasPressed():
+    dot(3, 3, getRandomColor())
+    sleep(0.5)
+```
+
+```sh
+uv run main.py
+```
+
+The LEDs and keys appear below everything the program prints, as soon as it uses
+the board for the first time. The modules are `music`, `oxoaccelerometer`,
+`oxobutton`, `oxocard`, `oxocardext` and `oxosnake`.
 
 ## Keys
 
@@ -34,18 +43,14 @@ errors. If the type checker is not installed, the program just runs.
 | Space | Tap |
 | Esc | Quit |
 
-## Configuration
+## Type checking
 
-A project needs a `pyproject.toml` with a name, the rest is optional:
+The modules have types for editors and type checkers. Pyright warns about
+`from oxocard import *`, because it is a library. This turns it off:
 
 ```toml
-[project]
-name = "blink"
-
-[tool.oxosim]
-main = "game.py"        # default: src/main.py or main.py
-python = "python3.13"   # default: .venv, the active environment, then PATH
-type-check = "auto"     # or pyrefly, ty, pyright, mypy, default: off
+[tool.pyright]
+reportWildcardImportFromLibrary = false
 ```
 
 ## Limitations
@@ -54,3 +59,16 @@ type-check = "auto"     # or pyrefly, ty, pyright, mypy, default: off
 - Fonts, circles and animation speeds are approximations.
 - Tones are shown instead of played.
 - `tcpcom`, `mqttclient`, `utils` and `machine` are missing.
+- `input()` does not work while the LEDs are visible.
+- Only what Python prints appears above the LEDs. Other processes, and loggers
+  that were set up before the first use of the board, write over them.
+- Buttons interrupt the program with SIGINT, so it can't have its own handler.
+- Without a terminal, in interactive Python and with `OXOSIM_HEADLESS=1`,
+  programs run without showing the LEDs.
+
+## Development
+
+```sh
+uv run pytest
+cargo test
+```
