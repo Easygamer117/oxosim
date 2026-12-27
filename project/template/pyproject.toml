@@ -13,4 +13,4 @@ search-path = ["src", ".oxosim/lib"]
 extra-paths = [".oxosim/lib"]
 
 [tool.pyright]
-extraPaths = [".oxosim/lib"]
+extraPaths = ["src", ".oxosim/lib"]
