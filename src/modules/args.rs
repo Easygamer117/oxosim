@@ -121,10 +121,6 @@ pub fn index(name: &str, value: i32, end: i32) -> PyResult<usize> {
     }
 }
 
-/// The board needs this many seconds to show something. It also waits so long
-/// when a program asks for an input, because most programs do this in a loop.
-pub const SHORT_PAUSE: f64 = 0.01;
-
 /// Waits like `time.sleep`, which callbacks can interrupt.
 pub fn sleep(py: Python<'_>, seconds: f64) -> PyResult<()> {
     // An input can arrive just before the sleep, which then doesn't notice it.

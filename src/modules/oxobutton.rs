@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 
-use super::args::{self, SHORT_PAUSE, sleep};
+use super::args;
 use crate::device::{self, Input};
 use crate::{events, simulator};
 
@@ -76,16 +76,13 @@ impl Button {
     }
 
     /// Returns whether the button is down right now.
-    fn isPressed(slf: &Bound<'_, Self>) -> PyResult<bool> {
-        let py = slf.py();
-        sleep(py, SHORT_PAUSE)?;
+    fn isPressed(&self, py: Python<'_>) -> PyResult<bool> {
         let device = simulator::device(py)?;
-        Ok(device.snapshot().pressed[slf.borrow().button.index()])
+        Ok(device.snapshot().pressed[self.button.index()])
     }
 
     /// Returns whether the button was pressed since the last call.
-    fn wasPressed(slf: &Bound<'_, Self>) -> PyResult<bool> {
-        sleep(slf.py(), SHORT_PAUSE)?;
-        Ok(slf.borrow().pressed.swap(false, Ordering::SeqCst))
+    fn wasPressed(&self) -> bool {
+        self.pressed.swap(false, Ordering::SeqCst)
     }
 }

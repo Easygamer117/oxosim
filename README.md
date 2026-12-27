@@ -91,9 +91,11 @@ reportWildcardImportFromLibrary = false
 
 ## Differences to the board
 
-Shapes, fonts, brightness, waiting times and melodies are the same as in the
-modules. These things are different on purpose:
+Shapes, fonts, brightness, speeds and melodies are the same as in the modules. These
+things are different on purpose:
 
+- Drawing takes no time, and neither does asking for buttons and taps. The modules
+  wait 0.01 s each time, so loops without `sleep` are slower on the board.
 - `clearFrame`, `getSize()` without a `Snake` and `Snake.spot` do what their
   documentation says. On the board they do not work because of bugs.
 - The functions of `oxosnake` raise an error if `makeSnake` is missing. On the

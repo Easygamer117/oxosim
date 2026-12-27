@@ -80,13 +80,9 @@ class Button:
         ```
         """
     def isPressed(self) -> bool:
-        """Returns whether the button is down right now.
-
-        This takes 0.01 s, so that loops without `sleep` do not run too fast.
-        """
+        """Returns whether the button is down right now."""
     def wasPressed(self) -> bool:
         """Returns whether the button was pressed since the last call.
 
-        This also notices clicks that are over already. It takes 0.01 s, so that loops
-        without `sleep` do not run too fast.
+        This also notices clicks that are over already.
         """

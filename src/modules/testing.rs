@@ -7,7 +7,7 @@ use crate::device::{DEVICE, Frame, Tilt};
 #[pymodule(submodule)]
 pub mod testing {
     #[pymodule_export]
-    use super::{frame, press, release, set_tilt, tap, tone};
+    use super::{frame, frames, press, release, set_tilt, tap, tone};
 }
 
 #[pyfunction]
@@ -35,7 +35,17 @@ fn set_tilt(roll: f64, pitch: f64) {
 /// Returns the rows of what the LEDs show.
 #[pyfunction]
 fn frame() -> Vec<Vec<Color>> {
-    let frame = DEVICE.snapshot().frame;
+    rows(&DEVICE.snapshot().frame)
+}
+
+/// Returns everything that the LEDs showed since the last call, even if it was only
+/// for a moment. The first call starts recording.
+#[pyfunction]
+fn frames() -> Vec<Vec<Vec<Color>>> {
+    DEVICE.take_history().iter().map(rows).collect()
+}
+
+fn rows(frame: &Frame) -> Vec<Vec<Color>> {
     let row = |y| (0..Frame::SIZE).map(|x| frame.get(x, y).into()).collect();
     (0..Frame::SIZE).map(row).collect()
 }

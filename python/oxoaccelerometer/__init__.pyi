@@ -115,10 +115,7 @@ class Accelerometer:
         from the user.
         """
     def wasClicked(self) -> bool:
-        """Returns whether the board was tapped since the last call.
-
-        This takes 0.01 s, so that loops without `sleep` do not run too fast.
-        """
+        """Returns whether the board was tapped since the last call."""
     def getTemperature(self) -> int:
         """Returns the temperature of the sensor in degrees Celsius.
 

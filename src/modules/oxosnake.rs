@@ -4,7 +4,7 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 
-use super::args::{Color, ColorArg, SHORT_PAUSE, Truth, add_colors, color, point, sleep};
+use super::args::{Color, ColorArg, Truth, add_colors, color, point, sleep};
 use super::oxocard;
 use crate::device::Rgb;
 use crate::simulator;
@@ -451,7 +451,6 @@ fn enableRepaint(enable: Truth) {
 /// Shows the current state of all snakes on the LEDs.
 #[pyfunction]
 fn repaint(py: Python<'_>) -> PyResult<()> {
-    sleep(py, SHORT_PAUSE)?;
     let frame = lock(&PLAYGROUND).frame();
     simulator::device(py)?.show(frame);
     Ok(())

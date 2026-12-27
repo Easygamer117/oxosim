@@ -164,8 +164,8 @@ def dot(x: int, y: int, color: Color | int) -> None:
 def enableRepaint(enable: bool) -> None:
     """Turns on or off that every drawing function updates the LEDs.
 
-    Each update takes at least 0.01 s, and half-finished drawings are visible as
-    flickering. For animations, turn it off and call `repaint` once per picture.
+    Half-finished drawings can be visible as flickering. For animations, turn it off and
+    call `repaint` once per picture.
 
     Args:
         enable: `False` to update the LEDs only with `repaint`, `True` to go back.
@@ -288,7 +288,7 @@ def reduceBrightness(color: Color | int, divider: float) -> Color:
 def repaint() -> None:
     """Shows the current drawing on the LEDs.
 
-    This is only necessary after `enableRepaint(False)`. It takes 0.01 s.
+    This is only necessary after `enableRepaint(False)`.
     """
 
 def rgbToInt(c: Color | int) -> int:

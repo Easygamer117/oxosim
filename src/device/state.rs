@@ -36,6 +36,8 @@ pub struct Device {
     /// What gets set when a button is pressed
     watchers: Mutex<[Option<Arc<AtomicBool>>; Button::COUNT]>,
     listener: Mutex<Option<Listener>>,
+    /// Everything that was shown since the last `take_history`, once this was called
+    history: Mutex<Option<Vec<Frame>>>,
 }
 
 impl Device {
@@ -53,6 +55,7 @@ impl Device {
             }),
             watchers: Mutex::new([const { None }; Button::COUNT]),
             listener: Mutex::new(None),
+            history: Mutex::new(None),
         }
     }
 
@@ -101,6 +104,9 @@ impl Device {
 /// Used by the program running on the board.
 impl Device {
     pub fn show(&self, frame: Frame) {
+        if let Some(history) = &mut *lock(&self.history) {
+            history.push(frame.clone());
+        }
         self.state().frame = frame;
     }
 
@@ -117,6 +123,14 @@ impl Device {
 
     pub fn set_listener(&self, listener: Listener) {
         *lock(&self.listener) = Some(listener);
+    }
+}
+
+/// Used by the tests of the modules.
+impl Device {
+    /// Returns what was shown since the last call. The first one starts recording.
+    pub fn take_history(&self) -> Vec<Frame> {
+        lock(&self.history).replace(Vec::new()).unwrap_or_default()
     }
 }
 

@@ -97,6 +97,10 @@ class Hardware:
     def frame(self) -> list[list[tuple[int, int, int]]]:
         return [NeoPixel.leds[row : row + 8] for row in range(0, 64, 8)]
 
+    def frames(self) -> list[list[list[tuple[int, int, int]]]]:
+        """There is a pause before each change, so `frame` never misses anything."""
+        return []
+
     def tone(self) -> None:
         """Tones are not a pause here, but a loop that `play` replaces."""
 

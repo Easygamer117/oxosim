@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt, PyList, PyString, PyTuple};
 
 use super::args::{
-    BASE_COLORS, Color, ColorArg, DimFactor, SHORT_PAUSE, Truth, add_colors, index, point, sleep,
+    BASE_COLORS, Color, ColorArg, DimFactor, Truth, add_colors, index, point, sleep,
 };
 use super::random::Bag;
 use crate::canvas::{Canvas, FRAMES, SMALL_TOP, frame_origin, scroll_steps};
@@ -175,8 +175,6 @@ fn enableRepaint(enable: Truth) {
 /// Shows the current drawing on the LEDs.
 #[pyfunction]
 fn repaint(py: Python<'_>) -> PyResult<()> {
-    // The LEDs show what a callback draws during the pause.
-    sleep(py, SHORT_PAUSE)?;
     let frame = lock(&CANVAS).frame();
     simulator::device(py)?.show(frame);
     Ok(())

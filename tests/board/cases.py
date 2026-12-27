@@ -26,6 +26,7 @@ class Board(Protocol):
     """Takes the place of the person holding the board. Pins are the ones of the buttons."""
 
     def frame(self) -> Sequence[Sequence[Color]]: ...
+    def frames(self) -> Sequence[Sequence[Sequence[Color]]]: ...
     def tone(self) -> float | None: ...
     def press(self, pin: int, /) -> None: ...
     def release(self, pin: int, /) -> None: ...
@@ -37,7 +38,8 @@ class Recorder:
     """Writes down what each case shows, and for how long.
 
     A step such as `0.5 ........ ........` is a pause of half a second, with what the LEDs
-    show meanwhile. The LEDs are missing if they are the same as before.
+    show meanwhile. The LEDs are missing if they are the same as before. The pause is 0
+    for what oxosim only shows for a moment, because the board always waits in between.
     """
 
     board: Board
@@ -58,7 +60,14 @@ class Recorder:
         step = f"{round(seconds, 4):g}"
         self.step(step if tone is None else f"{step} {tone:g}Hz")
 
+    def catch_up(self) -> None:
+        for frame in map(self.draw, self.board.frames()):
+            if frame != self.shown:
+                self.steps.append(f"0 {frame}")
+                self.shown = frame
+
     def step(self, step: str) -> None:
+        self.catch_up()
         frame = self.draw(self.board.frame())
         self.steps.append(step if frame == self.shown else f"{step} {frame}")
         self.shown = frame
@@ -86,10 +95,12 @@ class Recorder:
         output = io.StringIO()
         try:
             self.prepare()
+            self.board.frames()
             self.recording = True
             with redirect_stdout(output):
                 result = action()
             self.recording = False
+            self.catch_up()
             if self.draw(self.board.frame()) != self.shown:
                 self.step("end")
             if tolerance is not None:

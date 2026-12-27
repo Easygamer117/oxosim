@@ -117,6 +117,38 @@ print(testing.frame()[0][0], getColor(0, 0))
     assert output(source) == "(0, 0, 0)\n(128, 0, 0)\n(6, 0, 0) (255, 0, 0)\n"
 
 
+def test_only_waits_if_the_program_wants_it(output: Output) -> None:
+    """The original modules wait 0.01 s in all of these functions."""
+    source = """
+import time
+
+time.sleep = lambda seconds: print("waits", seconds)
+
+import oxosnake
+from oxoaccelerometer import Accelerometer
+from oxobutton import *
+from oxocardext import *
+
+clear()
+dot(0, 0, RED)
+fillCircle(3, 3, 2, BLUE)
+insertBigChar("a")
+display(12)
+bigTextScroll("a")
+repaint()
+button = Button(BUTTON_L1)
+sensor = Accelerometer.create()
+print(button.isPressed(), button.wasPressed(), sensor.wasClicked())
+oxosnake.makeSnake(speed=100)
+oxosnake.forward(3)
+oxosnake.setPos(1, 1)
+oxosnake.repaint()
+oxosnake.setSpeed(50)
+oxosnake.forward()
+"""
+    assert output(source) == "False False False\nwaits 0.5\n"
+
+
 def test_texts(output: Output) -> None:
     source = """
 from oxocard import *

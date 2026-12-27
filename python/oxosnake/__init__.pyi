@@ -416,7 +416,7 @@ class Snake:
         """Turns on or off that every change updates the LEDs.
 
         This makes it possible to move several snakes and then to show all of them at once with
-        `repaint`. Each update takes at least 0.01 s.
+        `repaint`.
 
         Args:
             enable: `False` to update the LEDs only with `repaint`, `True` to go back.
@@ -425,7 +425,7 @@ class Snake:
     def repaint() -> None:
         """Shows the current state of all snakes on the LEDs.
 
-        This is only necessary after `enableRepaint(False)`. It takes 0.01 s.
+        This is only necessary after `enableRepaint(False)`.
         """
     @staticmethod
     def dispose() -> None:
@@ -501,7 +501,7 @@ def enableRepaint(enable: bool) -> None:
     """Turns on or off that every change updates the LEDs.
 
     This makes it possible to move several snakes and then to show all of them at once with
-    `repaint`. Each update takes at least 0.01 s.
+    `repaint`.
 
     Args:
         enable: `False` to update the LEDs only with `repaint`, `True` to go back.
@@ -665,7 +665,7 @@ def penUp() -> None:
 def repaint() -> None:
     """Shows the current state of all snakes on the LEDs.
 
-    This is only necessary after `enableRepaint(False)`. It takes 0.01 s.
+    This is only necessary after `enableRepaint(False)`.
     """
 
 def right(angle: float) -> None:

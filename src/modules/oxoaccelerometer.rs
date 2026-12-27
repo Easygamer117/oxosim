@@ -5,7 +5,6 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 
-use super::args::{SHORT_PAUSE, sleep};
 use crate::device::Input;
 use crate::sync::lock;
 use crate::{events, simulator};
@@ -146,7 +145,6 @@ impl Accelerometer {
 
     /// Returns whether the board was tapped since the last call.
     fn wasClicked(&self, py: Python<'_>) -> PyResult<bool> {
-        sleep(py, SHORT_PAUSE)?;
         let taps = simulator::device(py)?.snapshot().taps;
         Ok(std::mem::replace(&mut lock(&self.0).seen, taps) != taps)
     }
