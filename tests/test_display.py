@@ -154,6 +154,30 @@ print("bye")
     assert terminal.exit_code() == 0
 
 
+def test_counts_fast_presses(start: Start) -> None:
+    terminal = start("""
+from oxobutton import *
+from oxocard import *
+
+button = Button(BUTTON_L1)
+print("ready")
+count = 0
+while count < 10:
+    count += button.wasPressed()
+    sleep(0.01)
+print("counted all")
+""")
+    terminal.wait_for("ready")
+    # A slow computer can still merge a few of them.
+    for _ in range(20):
+        terminal.type("q")
+        end = time.monotonic() + 0.13
+        while time.monotonic() < end:
+            terminal.read(0.01)
+    terminal.wait_for("counted all")
+    assert terminal.exit_code() == 0
+
+
 @pytest.mark.parametrize("key", ["\x1b", "\x03"], ids=["escape", "ctrl_c"])
 @pytest.mark.parametrize("wait", ["sleep(60)", "pass"])
 def test_quits(start: Start, key: str, wait: str, tmp_path: Path) -> None:

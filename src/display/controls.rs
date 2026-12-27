@@ -11,6 +11,10 @@ const MAX_TILT: f64 = 90.0;
 /// Holding the key repeats it, which keeps the button down.
 const HOLD_TIME: Duration = Duration::from_millis(150);
 
+/// Keys that arrive faster than this are repeated because the key is held. macOS
+/// repeats them every 90 ms by default, and nobody types much faster than that.
+const REPEAT_TIME: Duration = Duration::from_millis(110);
+
 /// The key for each button, arranged on the keyboard as on the board.
 pub const fn key_for(button: Button) -> char {
     match button {
@@ -32,7 +36,8 @@ pub enum Reaction {
 pub struct Controls<'a> {
     device: &'a Device,
     reports_release: bool,
-    release_at: [Option<Instant>; Button::COUNT],
+    /// When the key of each button that is down arrived last, without releases
+    last_key: [Option<Instant>; Button::COUNT],
 }
 
 impl<'a> Controls<'a> {
@@ -40,7 +45,7 @@ impl<'a> Controls<'a> {
         Self {
             device,
             reports_release,
-            release_at: [None; Button::COUNT],
+            last_key: [None; Button::COUNT],
         }
     }
 
@@ -74,22 +79,25 @@ impl<'a> Controls<'a> {
 
     pub fn update(&mut self, now: Instant) {
         for button in Button::ALL {
-            let release_at = &mut self.release_at[button.index()];
-            if release_at.take_if(|time| *time <= now).is_some() {
+            let last_key = &mut self.last_key[button.index()];
+            if last_key.take_if(|time| now - *time >= HOLD_TIME).is_some() {
                 self.device.release(button);
             }
         }
     }
 
     fn set_button(&mut self, button: Button, down: bool, now: Instant) {
-        if down {
-            self.device.press(button);
-            if !self.reports_release {
-                self.release_at[button.index()] = Some(now + HOLD_TIME);
-            }
-        } else {
+        if !down {
             self.device.release(button);
+            return;
         }
+        if !self.reports_release {
+            let last_key = self.last_key[button.index()].replace(now);
+            if last_key.is_some_and(|time| now - time > REPEAT_TIME) {
+                self.device.release(button);
+            }
+        }
+        self.device.press(button);
     }
 
     fn tilt(&self, roll: f64, pitch: f64) {
@@ -140,6 +148,26 @@ mod tests {
         assert!(device.snapshot().pressed[Button::L1.index()]);
         controls.update(start + HOLD_TIME * 2);
         assert!(!device.snapshot().pressed[Button::L1.index()]);
+    }
+
+    #[test]
+    fn typing_fast_is_not_holding() {
+        let presses = |interval| {
+            let device = Device::new();
+            let mut controls = Controls::new(&device, false);
+            let start = Instant::now();
+            for i in 0..10 {
+                let now = start + Duration::from_millis(interval) * i;
+                controls.update(now);
+                controls.handle(key(KeyCode::Char('q'), KeyEventKind::Press), now);
+            }
+            device.snapshot().presses[Button::L1.index()]
+        };
+        assert_eq!(presses(120), 10);
+        assert_eq!(presses(200), 10);
+        // Held keys on macOS and Linux
+        assert_eq!(presses(90), 1);
+        assert_eq!(presses(30), 1);
     }
 
     #[test]
