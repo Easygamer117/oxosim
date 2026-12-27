@@ -1,10 +1,10 @@
 [package]
 name = "oxosim"
-version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Simulator for the Oxocard with its 8x8 LED matrix"
 readme = "README.md"
+license = "MIT"
 publish = false
 
 [lib]

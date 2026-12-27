@@ -26,9 +26,6 @@ jobs:
       - name: "Checking tag is on main"
         run: git merge-base --is-ancestor HEAD origin/main
 
-      - name: "Checking tag is the version of the package"
-        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-
   ci:
     needs: tag-check
     uses: ./.github/workflows/ci.yml
@@ -68,6 +65,13 @@ jobs:
         with:
           python-version: "3.14"
 
+      # The project itself has no version, only the tag of the release.
+      - name: Setting version
+        run: sed -i.bak "s/^dynamic = .*/version = \"${GITHUB_REF_NAME#v}\"/" pyproject.toml
+
+      - name: Collecting licenses
+        run: python .github/licenses.py ${{ matrix.target }}
+
       # One wheel works with all versions of Python since 3.10.
       - name: Building wheel
         uses: PyO3/maturin-action@v1
@@ -78,7 +82,7 @@ jobs:
 
       - name: Testing wheel
         run: |
-          pip install --no-index --find-links dist oxosim
+          pip install --no-index --find-links dist "oxosim==${GITHUB_REF_NAME#v}"
           cd "$RUNNER_TEMP" && python -c "import oxocardext, oxosnake; oxosnake.makeSnake()"
 
       - name: Uploading wheel

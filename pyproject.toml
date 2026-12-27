@@ -6,6 +6,8 @@ build-backend = "maturin"
 name = "oxosim"
 description = "Simulator for the Oxocard with its 8x8 LED matrix"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE*"]
 requires-python = ">=3.10"
 dynamic = ["version"]
 
