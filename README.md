@@ -32,16 +32,15 @@ and C++ for the classic board, nor NanoPy for the Oxocard Mini and Connect.
 ```sh
 uv init --no-package blink
 cd blink
-uv add --dev git+https://github.com/Easygamer117/oxosim
+uv add --dev oxosim
 ```
 
-This needs [Rust](https://rustup.rs), because uv compiles the library. The
-[releases](https://github.com/Easygamer117/oxosim/releases) have compiled wheels
-for Linux, macOS and Windows, which work without Rust. Their file names must stay
-as they are, because uv and pip read from them where a wheel works:
+[PyPI](https://pypi.org/project/oxosim/) has compiled wheels for Linux, macOS and
+Windows. On other systems, or for the newest version from GitHub, uv compiles the
+library, which needs [Rust](https://rustup.rs):
 
 ```sh
-uv add --dev ./oxosim-….whl
+uv add --dev git+https://github.com/Easygamer117/oxosim
 ```
 
 ## Usage
@@ -138,7 +137,8 @@ oxosim has to do as well. `record.py` in there records it again.
 
 The version only comes from the tag of a release, so there is none in the project.
 Everything that is not from a release, such as an installation with `git+https`,
-has the version 0.0.0. Pushing a tag builds the wheels and creates the release:
+has the version 0.0.0. Pushing a tag builds the wheels, uploads them to PyPI and
+creates the release:
 
 ```sh
 git tag v0.3.0
